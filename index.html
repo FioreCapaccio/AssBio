@@ -3895,7 +3895,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.56 • 26 nov 2026';
+const APP_VERSION = '2.10.57 • 26 nov 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -8328,6 +8328,11 @@ function openInterventiCliente(id) {
   const c = DB.clienti.find(x => x.id === id);
   if (!c) return;
   const list = DB.interventi.filter(i => i.clienteId === id).sort((a,b) => b.data.localeCompare(a.data));
+  // Il numero di chiamata sta sull'appuntamento da cui è nato l'intervento (strumento collegato via interventoId)
+  const chiamataDi = new Map();
+  (DB.appuntamenti || []).forEach(a => _elencoStrumentiAppuntamento(a).forEach(s => {
+    if (s.interventoId && (s.numeroChiamata || a.chiamata)) chiamataDi.set(s.interventoId, s.numeroChiamata || a.chiamata);
+  }));
   document.getElementById('modalIntCliTitolo').textContent = `Interventi — ${c.ragione} (${list.length})`;
   const body = document.getElementById('modalIntCliBody');
   if (list.length === 0) {
@@ -8336,6 +8341,7 @@ function openInterventiCliente(id) {
     body.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
       <thead><tr style="background:var(--surface2);position:sticky;top:0;">
         <th style="padding:8px 12px;text-align:left;">N°</th>
+        <th style="padding:8px 12px;text-align:left;">N° chiamata</th>
         <th style="padding:8px 12px;text-align:left;">Data</th>
         <th style="padding:8px 12px;text-align:left;">Strumento</th>
         <th style="padding:8px 12px;text-align:left;">Ricambi utilizzati</th>
@@ -8353,6 +8359,7 @@ function openInterventiCliente(id) {
           : '—';
         return `<tr style="border-bottom:1px solid var(--border);">
           <td style="padding:7px 12px;"><strong>${escHtml(i.numero)}</strong></td>
+          <td style="padding:7px 12px;">${chiamataDi.has(i.id) ? escHtml(chiamataDi.get(i.id)) : '—'}</td>
           <td style="padding:7px 12px;">${fmtDate(i.data)}</td>
           <td style="padding:7px 12px;">${i.strumento?escHtml(i.strumento):'—'}${i.seriale?`<br><small style="font-family:monospace;color:var(--text-muted);">S/N: ${escHtml(i.seriale)}</small>`:''}</td>
           <td style="padding:7px 12px;">${(i.ricambi || []).length ? i.ricambi.map(p => {
@@ -8371,7 +8378,7 @@ function openInterventiCliente(id) {
         </tr>`;
       }).join('')}</tbody>
       <tfoot><tr style="background:var(--surface2);font-weight:700;">
-        <td colspan="8" style="padding:8px 12px;">Totali</td>
+        <td colspan="9" style="padding:8px 12px;">Totali</td>
         <td style="padding:8px 12px;text-align:center;">${fmtOre(list.reduce((s,i)=>s+(parseFloat(i.oreLavoro)||0),0))}h</td>
         <td style="padding:8px 12px;text-align:right;">${(() => {
           const withImp = list.filter(i=>i.importoTotale!=null);
