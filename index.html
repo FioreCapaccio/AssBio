@@ -2108,7 +2108,7 @@
 
 <!-- MODAL INTERVENTI CLIENTE -->
 <div class="modal-overlay" id="modalInterventiCliente">
-  <div class="modal" style="max-width:860px;">
+  <div class="modal" style="max-width:min(1200px, 95vw);">
     <div class="modal-header">
       <h3 id="modalIntCliTitolo">Interventi cliente</h3>
       <button class="modal-close" onclick="closeModal('modalInterventiCliente')">✕</button>
@@ -3895,7 +3895,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.55 • 19 nov 2026';
+const APP_VERSION = '2.10.56 • 26 nov 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -8338,6 +8338,7 @@ function openInterventiCliente(id) {
         <th style="padding:8px 12px;text-align:left;">N°</th>
         <th style="padding:8px 12px;text-align:left;">Data</th>
         <th style="padding:8px 12px;text-align:left;">Strumento</th>
+        <th style="padding:8px 12px;text-align:left;">Ricambi utilizzati</th>
         <th style="padding:8px 12px;text-align:left;">Tipo</th>
         <th style="padding:8px 12px;text-align:left;">Tecnico</th>
         <th style="padding:8px 12px;text-align:left;">Stato</th>
@@ -8354,6 +8355,10 @@ function openInterventiCliente(id) {
           <td style="padding:7px 12px;"><strong>${escHtml(i.numero)}</strong></td>
           <td style="padding:7px 12px;">${fmtDate(i.data)}</td>
           <td style="padding:7px 12px;">${i.strumento?escHtml(i.strumento):'—'}${i.seriale?`<br><small style="font-family:monospace;color:var(--text-muted);">S/N: ${escHtml(i.seriale)}</small>`:''}</td>
+          <td style="padding:7px 12px;">${(i.ricambi || []).length ? i.ricambi.map(p => {
+            const r = DB.ricambi.find(x => x.id === p.ricambioId);
+            return `<div><strong>${r ? escHtml(r.codice) : '(ricambio eliminato)'}</strong> ${r && r.descrizione ? escHtml(r.descrizione) : ''} <span style="color:var(--text-muted);">× ${escHtml(p.qta)} ${r ? escHtml(r.um || 'pz') : ''}</span></div>`;
+          }).join('') : '—'}</td>
           <td style="padding:7px 12px;"><span class="tag">${i.tipo?escHtml(i.tipo):'—'}</span></td>
           <td style="padding:7px 12px;">${i.tecnico?escHtml(i.tecnico):'—'}</td>
           <td style="padding:7px 12px;">${statoBadge(i.stato)}</td>
@@ -8366,7 +8371,7 @@ function openInterventiCliente(id) {
         </tr>`;
       }).join('')}</tbody>
       <tfoot><tr style="background:var(--surface2);font-weight:700;">
-        <td colspan="7" style="padding:8px 12px;">Totali</td>
+        <td colspan="8" style="padding:8px 12px;">Totali</td>
         <td style="padding:8px 12px;text-align:center;">${fmtOre(list.reduce((s,i)=>s+(parseFloat(i.oreLavoro)||0),0))}h</td>
         <td style="padding:8px 12px;text-align:right;">${(() => {
           const withImp = list.filter(i=>i.importoTotale!=null);
@@ -8404,7 +8409,7 @@ function openClienteModal(id = null) {
   // Gestione pulsante elimina nel header
   const actWrap = document.getElementById('modalClienteActions');
   if (actWrap) {
-    actWrap.innerHTML = id ? `<button class="btn btn-outline-danger btn-sm" onclick="closeModal('modalCliente'); eliminaCliente(${id})">🗑️ Elimina</button>` : '';
+    actWrap.innerHTML = id ? `<button class="btn btn-ghost btn-sm" onclick="openInterventiCliente(${id})" title="Interventi effettuati e ricambi utilizzati">📜 Storico</button><button class="btn btn-outline-danger btn-sm" onclick="closeModal('modalCliente'); eliminaCliente(${id})">🗑️ Elimina</button>` : '';
   }
 
   const fields = ['c_ragione','c_tipo','c_codice','c_indirizzo','c_citta','c_cap','c_prov','c_piva','c_km_reali','c_pedaggio','c_referente','c_tel','c_email','c_contratto','c_scadenza','c_note'];
