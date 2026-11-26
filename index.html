@@ -2152,6 +2152,11 @@
           <small style="color:var(--text-muted);font-size:0.74rem;">Generato automaticamente — modificabile</small>
         </div>
         <div class="form-group">
+          <label for="i_chiamata">N° chiamata</label>
+          <input type="text" id="i_chiamata" placeholder="es. 00123456">
+          <small style="color:var(--text-muted);font-size:0.74rem;">Dall'appuntamento, se c'è — modificabile</small>
+        </div>
+        <div class="form-group">
           <label for="i_data">Data intervento <span class="req">*</span></label>
           <input type="date" id="i_data">
         </div>
@@ -3895,7 +3900,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.57 • 26 nov 2026';
+const APP_VERSION = '2.10.58 • 26 nov 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -8324,15 +8329,21 @@ function _nuovoInterventoStrumento(clienteId, modello, seriale) {
   });
 }
 
+// interventoId → numero di chiamata dell'appuntamento da cui è nato. Serve per gli interventi
+// salvati prima che il numero venisse copiato anche sull'intervento (campo i.chiamata).
+function _chiamateDaAppuntamenti() {
+  const m = new Map();
+  (DB.appuntamenti || []).forEach(a => _elencoStrumentiAppuntamento(a).forEach(s => {
+    if (s.interventoId && (s.numeroChiamata || a.chiamata)) m.set(s.interventoId, s.numeroChiamata || a.chiamata);
+  }));
+  return m;
+}
+
 function openInterventiCliente(id) {
   const c = DB.clienti.find(x => x.id === id);
   if (!c) return;
   const list = DB.interventi.filter(i => i.clienteId === id).sort((a,b) => b.data.localeCompare(a.data));
-  // Il numero di chiamata sta sull'appuntamento da cui è nato l'intervento (strumento collegato via interventoId)
-  const chiamataDi = new Map();
-  (DB.appuntamenti || []).forEach(a => _elencoStrumentiAppuntamento(a).forEach(s => {
-    if (s.interventoId && (s.numeroChiamata || a.chiamata)) chiamataDi.set(s.interventoId, s.numeroChiamata || a.chiamata);
-  }));
+  const chiamataDi = _chiamateDaAppuntamenti();
   document.getElementById('modalIntCliTitolo').textContent = `Interventi — ${c.ragione} (${list.length})`;
   const body = document.getElementById('modalIntCliBody');
   if (list.length === 0) {
@@ -8359,7 +8370,7 @@ function openInterventiCliente(id) {
           : '—';
         return `<tr style="border-bottom:1px solid var(--border);">
           <td style="padding:7px 12px;"><strong>${escHtml(i.numero)}</strong></td>
-          <td style="padding:7px 12px;">${chiamataDi.has(i.id) ? escHtml(chiamataDi.get(i.id)) : '—'}</td>
+          <td style="padding:7px 12px;">${escHtml(i.chiamata || chiamataDi.get(i.id) || '—')}</td>
           <td style="padding:7px 12px;">${fmtDate(i.data)}</td>
           <td style="padding:7px 12px;">${i.strumento?escHtml(i.strumento):'—'}${i.seriale?`<br><small style="font-family:monospace;color:var(--text-muted);">S/N: ${escHtml(i.seriale)}</small>`:''}</td>
           <td style="padding:7px 12px;">${(i.ricambi || []).length ? i.ricambi.map(p => {
@@ -8873,6 +8884,7 @@ function openInterventoModal(id = null) {
 
   if (i) {
     document.getElementById('i_numero').value = i.numero||'';
+    document.getElementById('i_chiamata').value = i.chiamata || _chiamateDaAppuntamenti().get(i.id) || '';
     document.getElementById('i_data').value = i.data||'';
     document.getElementById('i_ora_inizio').value = i.oraInizio||'';
     document.getElementById('i_ora_fine').value = i.oraFine||'';
@@ -8910,6 +8922,7 @@ function openInterventoModal(id = null) {
   } else {
     const nextNum = 'WO-' + String(DB._nextId.intervento).padStart(4,'0');
     document.getElementById('i_numero').value = nextNum;
+    document.getElementById('i_chiamata').value = '';
     document.getElementById('i_data').value = _calIvDataPreselezionata || today();
     _calIvDataPreselezionata = null;
     document.getElementById('i_ora_inizio').value = '';
@@ -9640,6 +9653,7 @@ function _salvaInterventoImpl() {
     // così "WO-0012␣" (con spazio finale) passava il controllo duplicati e creava due
     // interventi visivamente identici.
     numero: numeroInserito,
+    chiamata: document.getElementById('i_chiamata').value.trim(),
     data, oraInizio: document.getElementById('i_ora_inizio').value,
     oraFine: document.getElementById('i_ora_fine').value,
     stato: document.getElementById('i_stato').value,
@@ -10254,6 +10268,7 @@ function _apriProssimoInterventoDaCoda() {
   // Un numero di chiamata scritto esplicitamente sull'appuntamento ha la precedenza sul
   // progressivo proposto automaticamente.
   if (prossimo.numeroChiamata) document.getElementById('i_numero').value = prossimo.numeroChiamata;
+  document.getElementById('i_chiamata').value = prossimo.numeroChiamata || a.chiamata || '';
   document.getElementById('i_problema').value = a.problema || '';
   document.getElementById('i_data').value = a.data || today();
   if (a.tecnico) {
@@ -10922,6 +10937,7 @@ async function merckCorreggiNumeriChiamata() {
       // valore vecchio (sbagliato): se il tecnico lo ha poi modificato a mano, non lo si tocca.
       if (s.interventoId) {
         const iv = DB.interventi.find(x => x.id === s.interventoId);
+        if (iv && (!iv.chiamata || iv.chiamata === vecchio)) iv.chiamata = fresca.numeroChiamata;
         if (iv && iv.numero === vecchio) { iv.numero = fresca.numeroChiamata; interventiCorretti++; }
         else if (iv && iv.numero !== fresca.numeroChiamata) daControllareAMano++;
       }
