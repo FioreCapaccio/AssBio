@@ -1050,7 +1050,10 @@
         <h2>Clienti</h2>
         <p>Anagrafica laboratori e strutture sanitarie</p>
       </div>
-      <button class="btn btn-primary" onclick="openClienteModal()">+ Nuovo cliente</button>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-ghost" onclick="openRicercaStoricoStrumento()" title="Cerca uno strumento e vedi i suoi interventi">📜 Storico strumento</button>
+        <button class="btn btn-primary" onclick="openClienteModal()">+ Nuovo cliente</button>
+      </div>
     </div>
 
     <div class="toolbar">
@@ -3897,7 +3900,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.62 • 27 nov 2026';
+const APP_VERSION = '2.10.63 • 27 nov 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -8299,7 +8302,9 @@ function openStrumentiCliente(id) {
             <td style="padding:7px 8px;border-bottom:1px solid var(--border);font-size:0.88rem;">${escHtml(s.modello)}</td>
             <td style="padding:7px 8px;border-bottom:1px solid var(--border);font-family:monospace;font-size:0.83rem;">${serialeHtml}</td>
             <td style="padding:7px 8px;border-bottom:1px solid var(--border);font-size:0.88rem;">${s.reparto ? escHtml(s.reparto) : '—'}</td>
-            <td style="padding:7px 8px;border-bottom:1px solid var(--border);text-align:right;">
+            <td style="padding:7px 8px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap;">
+              <button class="btn btn-ghost btn-sm" style="font-size:0.75rem;padding:3px 8px;"
+                onclick="openStoricoStrumento(${c.id},'${mod}','${ser}')">📜 Storico</button>
               <button class="btn btn-ghost btn-sm" style="font-size:0.75rem;padding:3px 8px;"
                 onclick="closeModal('modalStrumentiCliente');_nuovoInterventoStrumento(${c.id},'${mod}','${ser}')">
                 ➕ Intervento
@@ -8324,30 +8329,19 @@ function _nuovoInterventoStrumento(clienteId, modello, seriale) {
   });
 }
 
-function openInterventiCliente(id) {
-  const c = DB.clienti.find(x => x.id === id);
-  if (!c) return;
-  const list = DB.interventi.filter(i => i.clienteId === id).sort((a,b) => b.data.localeCompare(a.data));
-  document.getElementById('modalIntCliTitolo').textContent = `Interventi — ${c.ragione} (${list.length})`;
-  const body = document.getElementById('modalIntCliBody');
-  if (list.length === 0) {
-    body.innerHTML = '<div class="empty-state" style="padding:40px;"><div class="icon">🔧</div><p>Nessun intervento registrato per questo cliente.</p></div>';
-  } else {
-    body.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
+function _tabellaStorico(list, conCliente) {
+  const th = t => `<th style="padding:8px 12px;text-align:left;">${t}</th>`;
+  return `<table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
       <thead><tr style="background:var(--surface2);position:sticky;top:0;">
-        <th style="padding:8px 12px;text-align:left;">N°</th>
-        <th style="padding:8px 12px;text-align:left;">Data</th>
-        <th style="padding:8px 12px;text-align:left;">Strumento</th>
-        <th style="padding:8px 12px;text-align:left;">Ricambi utilizzati</th>
-        <th style="padding:8px 12px;text-align:left;">Tipo</th>
-        <th style="padding:8px 12px;text-align:left;">Tecnico</th>
-        <th style="padding:8px 12px;text-align:left;">Stato</th>
+        ${th('N°')}${th('Data')}${conCliente ? th('Cliente') : ''}${th('Strumento')}${th('Ricambi utilizzati')}${th('Tipo')}${th('Tecnico')}${th('Stato')}
         <th style="padding:8px 12px;"></th>
       </tr></thead>
       <tbody>${list.map(i => {
+        const cli = conCliente ? DB.clienti.find(c => c.id === i.clienteId) : null;
         return `<tr style="border-bottom:1px solid var(--border);">
           <td style="padding:7px 12px;"><strong>${escHtml(i.numero)}</strong></td>
           <td style="padding:7px 12px;">${fmtDate(i.data)}</td>
+          ${conCliente ? `<td style="padding:7px 12px;">${cli ? escHtml(cli.ragione) : '—'}</td>` : ''}
           <td style="padding:7px 12px;">${i.strumento?escHtml(i.strumento):'—'}${i.seriale?`<br><small style="font-family:monospace;color:var(--text-muted);">S/N: ${escHtml(i.seriale)}</small>`:''}</td>
           <td style="padding:7px 12px;">${(i.ricambi || []).length ? i.ricambi.map(p => {
             const r = DB.ricambi.find(x => x.id === p.ricambioId);
@@ -8362,8 +8356,88 @@ function openInterventiCliente(id) {
         </tr>`;
       }).join('')}</tbody>
     </table>`;
-  }
+}
+
+function openInterventiCliente(id) {
+  const c = DB.clienti.find(x => x.id === id);
+  if (!c) return;
+  const list = DB.interventi.filter(i => i.clienteId === id).sort((a,b) => b.data.localeCompare(a.data));
+  document.getElementById('modalIntCliTitolo').textContent = `Interventi — ${c.ragione} (${list.length})`;
+  document.getElementById('modalIntCliBody').innerHTML = list.length
+    ? _tabellaStorico(list, false)
+    : '<div class="empty-state" style="padding:40px;"><div class="icon">🔧</div><p>Nessun intervento registrato per questo cliente.</p></div>';
   openModal('modalInterventiCliente');
+}
+
+// ---- Storico per strumento ----
+// Lo strumento si riconosce dal n° di serie (anche se nel tempo è passato a un altro cliente);
+// senza n° di serie, dal modello presso quel cliente.
+const _normStr = v => String(v || '').trim().toLowerCase();
+function _interventiStrumento(clienteId, modello, seriale) {
+  const ser = _normStr(seriale), mod = _normStr(modello);
+  if (!ser && !mod) return [];
+  return DB.interventi.filter(i => ser
+    ? _normStr(i.seriale) === ser
+    : i.clienteId === clienteId && !_normStr(i.seriale) && _normStr(i.strumento) === mod
+  ).sort((a,b) => String(b.data||'').localeCompare(String(a.data||'')));
+}
+
+let _ricStoricoQ = '', _ricStoricoRis = [];
+function openStoricoStrumento(clienteId, modello, seriale, daRicerca = false) {
+  const list = _interventiStrumento(clienteId, modello, seriale);
+  const cli = DB.clienti.find(c => c.id === clienteId);
+  document.getElementById('modalIntCliTitolo').textContent =
+    `Storico — ${modello || 'Strumento'}${seriale ? ' · S/N ' + seriale : ''}${cli ? ' — ' + cli.ragione : ''} (${list.length})`;
+  const indietro = daRicerca ? `<div style="padding:10px 12px;"><button class="btn btn-ghost btn-sm" onclick="openRicercaStoricoStrumento()">← Torna alla ricerca</button></div>` : '';
+  document.getElementById('modalIntCliBody').innerHTML = indietro + (list.length
+    ? _tabellaStorico(list, true)
+    : '<div class="empty-state" style="padding:40px;"><div class="icon">📜</div><p>Nessun intervento registrato per questo strumento.</p></div>');
+  openModal('modalInterventiCliente');
+}
+
+function openRicercaStoricoStrumento() {
+  document.getElementById('modalIntCliTitolo').textContent = 'Storico strumento — cerca';
+  document.getElementById('modalIntCliBody').innerHTML = `<div style="padding:12px;">
+      <input type="text" id="ricStoricoInput" class="search-input" style="width:100%;" placeholder="🔍 Modello, n° di serie, reparto o cliente..."
+        value="${escRaw(_ricStoricoQ)}" oninput="_renderRicercaStoricoStrumento(this.value)">
+    </div><div id="ricStoricoRis"></div>`;
+  _renderRicercaStoricoStrumento(_ricStoricoQ);
+  openModal('modalInterventiCliente');
+  setTimeout(() => document.getElementById('ricStoricoInput')?.focus(), 50);
+}
+
+function _renderRicercaStoricoStrumento(q) {
+  _ricStoricoQ = q;
+  const f = _normStr(q);
+  _ricStoricoRis = _tuttiStrumenti().filter(s => !f || [s.modello, s.seriale, s.reparto, s.ragione].some(v => _normStr(v).includes(f))).slice(0, 100);
+  const box = document.getElementById('ricStoricoRis');
+  if (!box) return;
+  if (!_ricStoricoRis.length) { box.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);">Nessuno strumento trovato</div>'; return; }
+  const td = 'padding:7px 12px;';
+  box.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
+    <thead><tr style="background:var(--surface2);position:sticky;top:0;">
+      <th style="${td}text-align:left;">Modello</th><th style="${td}text-align:left;">N° serie</th><th style="${td}text-align:left;">Reparto</th><th style="${td}text-align:left;">Cliente</th><th style="${td}text-align:right;">Interventi</th>
+    </tr></thead>
+    <tbody>${_ricStoricoRis.map((s, idx) => `<tr class="part-option" style="cursor:pointer;border-bottom:1px solid var(--border);" onclick="_apriStoricoDaRicerca(${idx})">
+      <td style="${td}">${escHtml(s.modello)}</td>
+      <td style="${td}font-family:monospace;">${escHtml(s.seriale)}</td>
+      <td style="${td}">${escHtml(s.reparto)}</td>
+      <td style="${td}">${escHtml(s.ragione)}</td>
+      <td style="${td}text-align:right;">${_interventiStrumento(s.clienteId, s.modello, s.seriale).length}</td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+function _apriStoricoDaRicerca(idx) {
+  const s = _ricStoricoRis[idx];
+  if (s) openStoricoStrumento(s.clienteId, s.modello, s.seriale, true);
+}
+
+// Dalla riga strumento della scheda cliente: legge i valori della riga (anche se non ancora salvati)
+function _storicoDaRigaStrumento(btn) {
+  const inputs = btn.closest('.strumento-row').querySelectorAll('input');
+  const modello = inputs[0].value.trim(), seriale = inputs[1].value.trim();
+  if (!modello && !seriale) { mostraToast('Inserisci modello o n° di serie', 'warning'); return; }
+  openStoricoStrumento(editClienteId, modello, seriale);
 }
 
 function nuovoInterventoPerCliente(clienteId) {
@@ -8389,7 +8463,7 @@ function openClienteModal(id = null) {
   // Gestione pulsante elimina nel header
   const actWrap = document.getElementById('modalClienteActions');
   if (actWrap) {
-    actWrap.innerHTML = id ? `<button class="btn btn-ghost btn-sm" onclick="openInterventiCliente(${id})" title="Interventi effettuati e ricambi utilizzati">📜 Storico</button><button class="btn btn-outline-danger btn-sm" onclick="closeModal('modalCliente'); eliminaCliente(${id})">🗑️ Elimina</button>` : '';
+    actWrap.innerHTML = id ? `<button class="btn btn-outline-danger btn-sm" onclick="closeModal('modalCliente'); eliminaCliente(${id})">🗑️ Elimina</button>` : '';
   }
 
   const fields = ['c_ragione','c_tipo','c_codice','c_indirizzo','c_citta','c_cap','c_prov','c_piva','c_km_reali','c_pedaggio','c_referente','c_tel','c_email','c_contratto','c_scadenza','c_note'];
@@ -8470,7 +8544,7 @@ function addStrumentoRow(data = {}) {
   const cont = document.getElementById('strumentiInstallatiRows');
   const div = document.createElement('div');
   div.className = 'strumento-row';
-  div.style.cssText = 'display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr 100px auto;gap:6px;align-items:center;';
+  div.style.cssText = 'display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr 100px auto auto;gap:6px;align-items:center;';
   const fornitoreId = data.fornitoreId || '';
   div.innerHTML = `
     <input type="text" placeholder="Modello (es. Cobas 6000)" value="${escRaw(data.modello)}" style="font-size:0.88rem;">
@@ -8484,6 +8558,7 @@ function addStrumentoRow(data = {}) {
       <option value="Standard" ${data.mercato==='Standard'?'selected':''}>Standard</option>
       <option value="Clinical" ${data.mercato==='Clinical'?'selected':''}>Clinical</option>
     </select>
+    <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="_storicoDaRigaStrumento(this)" title="Storico interventi dello strumento">📜</button>
     <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="this.closest('.strumento-row').remove()" title="Rimuovi">✕</button>`;
   cont.appendChild(div);
 }
@@ -9047,7 +9122,7 @@ function _tuttiStrumenti() {
   DB.clienti.forEach(c => {
     const strumenti = c.strumentiInstallati || migraStrumenti(c.strumenti||'');
     strumenti.forEach(s => {
-      if (s.modello || s.seriale) res.push({ clienteId: c.id, ragione: c.ragione, modello: s.modello||'', seriale: s.seriale||'', fornitoreId: s.fornitoreId||null });
+      if (s.modello || s.seriale) res.push({ clienteId: c.id, ragione: c.ragione, modello: s.modello||'', seriale: s.seriale||'', reparto: s.reparto||'', fornitoreId: s.fornitoreId||null });
     });
   });
   return res;
