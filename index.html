@@ -584,15 +584,12 @@
     .parts-item-row2 .part-lotto-wrap { flex: 1; min-width: 180px; }
     .parts-item-row2 input[type=number] { width: 80px; text-align: center; flex-shrink: 0; }
     .part-lotto-badge { font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; }
-    .part-dropdown { font-size: 0.875rem; } /* stessa dimensione dei campi: le righe senza font-size ereditavano il corpo pagina, più grande */
+    .part-dropdown { font-size: 0.78rem; } /* liste lunghe: carattere piccolo, le righe senza font-size lo ereditano */
     .part-option:hover { background: var(--surface2); }
-    .part-dropdown::-webkit-scrollbar { width: 6px; }
-    .part-dropdown::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
-    /* Tendine cliente (appuntamento e intervento): lista lunga → carattere piccolo e barra di scorrimento ben visibile */
-    #app_cliente_dropdown, #i_cliente_dropdown { font-size: 0.78rem; }
-    #app_cliente_dropdown::-webkit-scrollbar, #i_cliente_dropdown::-webkit-scrollbar { width: 10px; }
-    #app_cliente_dropdown::-webkit-scrollbar-track, #i_cliente_dropdown::-webkit-scrollbar-track { background: var(--surface2); }
-    #app_cliente_dropdown::-webkit-scrollbar-thumb, #i_cliente_dropdown::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 5px; }
+    /* Tendine di ricerca (clienti e ricambi): barra di scorrimento ben visibile a destra */
+    .part-dropdown::-webkit-scrollbar { width: 10px; }
+    .part-dropdown::-webkit-scrollbar-track { background: var(--surface2); }
+    .part-dropdown::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 5px; }
 
     .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
     .dash-card {
@@ -3900,7 +3897,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.61 • 27 nov 2026';
+const APP_VERSION = '2.10.62 • 27 nov 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -6603,8 +6600,6 @@ function _renderAnteprimaVerbaleIframe() {
     .parts-item-row2 input[type=number] { width: 80px; text-align: center; flex-shrink: 0; }
     .part-lotto-badge { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
     .part-option:hover { background: var(--surface2); }
-    .part-dropdown::-webkit-scrollbar { width: 6px; }
-    .part-dropdown::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
     /* DASHBOARD */
     .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 4px; }
@@ -9221,7 +9216,7 @@ function addPartRow(data = {}) {
         <input type="text" class="part-search form-control" placeholder="🔍 Cerca ricambio (codice o descrizione)..."
                value="${data.ricambioId ? escRaw(getRicambioLabel(data.ricambioId)) : ''}"
                oninput="cercaRicambiPart(this)" onclick="mostraDropdownRicambi(this)" autocomplete="off">
-        <div class="part-dropdown" onclick="this.style.display='none'" style="display:none;position:absolute;top:100%;left:0;right:0;max-height:200px;overflow-y:auto;background:var(--surface);border:1px solid var(--border);border-radius:6px;z-index:100;box-shadow:var(--shadow);">
+        <div class="part-dropdown" onclick="this.style.display='none'" style="display:none;position:absolute;top:100%;left:0;right:0;max-height:240px;overflow-y:scroll;background:var(--surface);border:1px solid var(--border);border-radius:6px;z-index:100;box-shadow:var(--shadow);">
           ${buildRicambiDropdownOptions()}
         </div>
         <input type="hidden" class="part-select" value="${data.ricambioId || ''}">
@@ -9290,10 +9285,10 @@ function buildRicambiDropdownOptions(filter = '') {
     const lbl = nL > 0 ? ` · ${nL} lotto${nL>1?'i':''}` : '';
     return `
       <div class="part-option" data-id="${r.id}" onclick="selezionaRicambioPart(this)"
-           style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border-light);"
+           style="padding:4px 10px;cursor:pointer;border-bottom:1px solid var(--border-light);"
            onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background=''">
-        <div style="font-weight:600;font-size:0.9rem;">${escHtml(r.codice)}</div>
-        <div style="font-size:0.8rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;">
+        <div style="font-weight:600;">${escHtml(r.codice)}</div>
+        <div style="font-size:0.72rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;">
           <span>${escHtml(r.descrizione)}${lbl}</span>
           <span>${disp}</span>
         </div>
@@ -14663,7 +14658,7 @@ function addBollaItemRow(data = {}) {
         <input type="text" class="item-search form-control" placeholder="🔍 Cerca articolo..."
                oninput="cercaRicambiBolla(this)" onclick="mostraDropdownRicambiBolla(this)"
                value="${escRaw(searchVal)}" autocomplete="off">
-        <div class="part-dropdown" onclick="this.style.display='none'" style="display:none; position:absolute; top:100%; left:0; right:0; max-height:200px; overflow-y:auto; background:var(--surface); border:1px solid var(--border); border-radius:6px; z-index:100; box-shadow:var(--shadow);">
+        <div class="part-dropdown" onclick="this.style.display='none'" style="display:none; position:absolute; top:100%; left:0; right:0; max-height:240px; overflow-y:scroll; background:var(--surface); border:1px solid var(--border); border-radius:6px; z-index:100; box-shadow:var(--shadow);">
         </div>
         <input type="hidden" class="item-id" value="${data.ricambioId||''}">
       </div>
@@ -14705,10 +14700,10 @@ function buildRicambiDropdownOptionsBolla(filter = '') {
   if (list.length === 0) return '<div style="padding:10px; text-align:center;">Nessun risultato</div>';
   
   return list.map(r => `
-    <div style="padding:8px 12px; cursor:pointer; border-bottom:1px solid var(--border-light);" 
+    <div class="part-option" style="padding:4px 10px; cursor:pointer; border-bottom:1px solid var(--border-light);" 
          onclick="selezionaRicambioBolla(this, ${r.id})">
       <div style="font-weight:600;">${escHtml(r.codice)}</div>
-      <div style="font-size:0.75rem; color:var(--text-muted);">${escHtml(r.descrizione)} (Disp: ${r.qta})</div>
+      <div style="font-size:0.72rem; color:var(--text-muted);">${escHtml(r.descrizione)} (Disp: ${r.qta})</div>
     </div>
   `).join('');
 }
@@ -15444,7 +15439,7 @@ function addOrdineItemRow(data = {}) {
         <input type="text" class="item-search form-control" placeholder="🔍 Cerca articolo..."
                oninput="cercaRicambiOrdine(this)" onclick="mostraDropdownRicambiOrdine(this)"
                value="${escRaw(searchVal)}" autocomplete="off">
-        <div class="part-dropdown" onclick="this.style.display='none'" style="display:none; position:absolute; top:100%; left:0; right:0; max-height:200px; overflow-y:auto; background:var(--surface); border:1px solid var(--border); border-radius:6px; z-index:100; box-shadow:var(--shadow);">
+        <div class="part-dropdown" onclick="this.style.display='none'" style="display:none; position:absolute; top:100%; left:0; right:0; max-height:240px; overflow-y:scroll; background:var(--surface); border:1px solid var(--border); border-radius:6px; z-index:100; box-shadow:var(--shadow);">
         </div>
         <input type="hidden" class="item-id" value="${data.ricambioId||''}">
       </div>
@@ -15480,10 +15475,10 @@ function buildRicambiDropdownOptionsOrdine(filter = '') {
   if (list.length === 0) return '<div style="padding:10px; text-align:center;">Nessun risultato</div>';
   
   return list.map(r => `
-    <div style="padding:8px 12px; cursor:pointer; border-bottom:1px solid var(--border-light);" 
+    <div class="part-option" style="padding:4px 10px; cursor:pointer; border-bottom:1px solid var(--border-light);" 
          onclick="selezionaRicambioOrdine(this, ${r.id})">
       <div style="font-weight:600;">${escHtml(r.codice)}</div>
-      <div style="font-size:0.75rem; color:var(--text-muted);">${escHtml(r.descrizione)} (Disp: ${r.qta})</div>
+      <div style="font-size:0.72rem; color:var(--text-muted);">${escHtml(r.descrizione)} (Disp: ${r.qta})</div>
     </div>
   `).join('');
 }
