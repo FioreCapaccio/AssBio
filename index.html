@@ -588,11 +588,11 @@
     .part-option:hover { background: var(--surface2); }
     .part-dropdown::-webkit-scrollbar { width: 6px; }
     .part-dropdown::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
-    /* Tendina cliente dell'appuntamento: lista lunga → carattere piccolo e barra di scorrimento ben visibile */
-    #app_cliente_dropdown { font-size: 0.78rem; }
-    #app_cliente_dropdown::-webkit-scrollbar { width: 10px; }
-    #app_cliente_dropdown::-webkit-scrollbar-track { background: var(--surface2); }
-    #app_cliente_dropdown::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 5px; }
+    /* Tendine cliente (appuntamento e intervento): lista lunga → carattere piccolo e barra di scorrimento ben visibile */
+    #app_cliente_dropdown, #i_cliente_dropdown { font-size: 0.78rem; }
+    #app_cliente_dropdown::-webkit-scrollbar, #i_cliente_dropdown::-webkit-scrollbar { width: 10px; }
+    #app_cliente_dropdown::-webkit-scrollbar-track, #i_cliente_dropdown::-webkit-scrollbar-track { background: var(--surface2); }
+    #app_cliente_dropdown::-webkit-scrollbar-thumb, #i_cliente_dropdown::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 5px; }
 
     .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
     .dash-card {
@@ -2194,7 +2194,7 @@
           <input type="text" id="i_cliente_search" placeholder="🔍 Cerca cliente..." autocomplete="off"
                  oninput="cercaClienteIntervento(this)" onclick="mostraDropdownClienteIntervento(this)">
           <input type="hidden" id="i_cliente">
-          <div id="i_cliente_dropdown" class="part-dropdown" onclick="this.style.display='none'" style="display:none; position:absolute; top:100%; left:0; right:0; max-height:200px; overflow-y:auto; background:var(--surface); border:1px solid var(--border); border-radius:6px; z-index:100; box-shadow:var(--shadow);"></div>
+          <div id="i_cliente_dropdown" class="part-dropdown" onclick="this.style.display='none'" style="display:none; position:absolute; top:100%; left:0; right:0; max-height:240px; overflow-y:scroll; background:var(--surface); border:1px solid var(--border); border-radius:6px; z-index:100; box-shadow:var(--shadow);"></div>
         </div>
         <div class="form-group">
           <label for="i_strumento">Strumento / Apparecchiatura <span class="req">*</span></label>
@@ -3900,7 +3900,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.60 • 27 nov 2026';
+const APP_VERSION = '2.10.61 • 27 nov 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -9926,7 +9926,7 @@ function _buildClienteDropdownOptionsIntervento(filtro) {
   const f = filtro.toLowerCase();
   const list = DB.clienti.filter(c => !f || String(c.ragione||'').toLowerCase().includes(f)).slice(0, 50);
   if (!list.length) return '<div style="padding:10px; text-align:center; color:var(--text-muted);">Nessun risultato</div>';
-  return list.map(c => `<div style="padding:8px 12px; cursor:pointer; border-bottom:1px solid var(--border-light);" onclick="selezionaClienteIntervento(${c.id})">${escHtml(c.ragione)}</div>`).join('');
+  return list.map(c => `<div class="part-option" style="padding:4px 10px; cursor:pointer; border-bottom:1px solid var(--border-light);" onclick="selezionaClienteIntervento(${c.id})">${escHtml(c.ragione)}</div>`).join('');
 }
 
 function selezionaClienteIntervento(id) {
