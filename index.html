@@ -3900,7 +3900,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.64 • 27 nov 2026';
+const APP_VERSION = '2.10.65 • 28 nov 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -16520,13 +16520,14 @@ function anteprimaPDFSezione(sezione) {
     }));
     _apriPDF('Elenco Clienti', `${righe.length} clienti · Stampato il ${oggi}`, intestazioni, righe);
   } else if (sezione === 'ricambi') {
-    const intestazioni = ['Codice','Descrizione','Categoria','Strumento','Qta','U.M.','Stato'];
-    const righe = DB.ricambi.filter(r=>r&&r.codice).map(r => ({
-      'Codice': r.codice, 'Descrizione': r.descrizione||'', 'Categoria': r.categoria||'',
+    const intestazioni = ['Codice','Descrizione','Fornitore','Strumento','Qta','U.M.','Stato'];
+    const righe = _ricambiFiltrati().filter(r => r.codice).map(r => ({
+      'Codice': r.codice, 'Descrizione': r.descrizione||'', 'Fornitore': r.fornitore||'',
       'Strumento': r.strumento||'', 'Qta': r.qta||0, 'U.M.': r.um||'pz',
-      'Stato': r.qta===0 ? 'Esaurito' : 'Disponibile'
+      'Stato': (r.qta||0) > 0 ? 'Disponibile' : 'Esaurito'
     }));
-    _apriPDF('Elenco Ricambi', `${righe.length} codici · Stampato il ${oggi}`, intestazioni, righe);
+    const filtri = _descrizioneFiltriRicambi();
+    _apriPDF('Elenco Ricambi', `${righe.length} codic${righe.length === 1 ? 'e' : 'i'}${filtri ? ' · ' + filtri : ''} · Stampato il ${oggi}`, intestazioni, righe);
   } else if (sezione === 'fornitori') {
     const intestazioni = ['Ragione Sociale','Categoria','Contatto','Telefono','Email','Tariffa lav. (€/h)','Tariffa viag. (€/h)','Tariffa km (€/km)'];
     const righe = DB.fornitori.map(f => ({
@@ -16999,8 +17000,9 @@ function exportExcel(tipo) {
     ws = XLSX.utils.json_to_sheet(rows); nome = 'Fornitori';
     XLSX.utils.book_append_sheet(wb, ws, nome);
   } else {
-    // ricambi + lotti
-    const rows = DB.ricambi.map(r => ({
+    // ricambi + lotti: solo quelli visibili con i filtri attuali
+    const ricambi = _ricambiFiltrati();
+    const rows = ricambi.map(r => ({
       'Codice': r.codice, 'Cod. Fornitore': r.codiceForn, 'Descrizione': r.descrizione,
       'Categoria': r.categoria, 'Strumento': r.strumento,
       'Qta': r.qta, 'U.M.': r.um,
@@ -17009,7 +17011,7 @@ function exportExcel(tipo) {
     }));
     ws = XLSX.utils.json_to_sheet(rows); nome = 'Ricambi';
     XLSX.utils.book_append_sheet(wb, ws, nome);
-    const lottiRows = DB.ricambi.flatMap(r => (r.lotti||[]).map(l => ({
+    const lottiRows = ricambi.flatMap(r => (r.lotti||[]).map(l => ({
       'Codice ricambio': r.codice, 'Descrizione': r.descrizione,
       'N° Lotto': l.lotto, 'Data carico': l.carico,
       'Scadenza': l.scadenza, 'Qta': l.qta, 'U.M.': r.um,
@@ -17201,24 +17203,15 @@ function exportTutti() {
   }
 }
 
-function renderRicambi() {
-  const searchInput = document.getElementById('searchRicambi');
-  if (!searchInput) return;
-  const search = searchInput.value.toLowerCase().trim();
-  const filtrocat = document.getElementById('filterCatRicambio').value;
-  const filtroSoglia = document.getElementById('filterSogliaRicambio').value;
-  const filtroFornitore = document.getElementById('filterFornitoreRicambio').value;
-
-  // Aggiorna opzioni fornitore mantenendo la selezione corrente
-  const fSel = document.getElementById('filterFornitoreRicambio');
-  if (fSel) {
-    const fornitoriUnici = [...new Set((DB.ricambi||[]).map(r => r ? (r.fornitore||'') : '').filter(Boolean))].sort();
-    const fCurrent = fSel.value;
-    fSel.innerHTML = '<option value="">Tutti i fornitori</option>' +
-      fornitoriUnici.map(f => `<option value="${escRaw(f)}"${f === fCurrent ? ' selected' : ''}>${escHtml(f)}</option>`).join('');
-  }
-
-  const list = (DB.ricambi || []).filter(r => {
+// Ricambi come li mostra la tabella (ricerca, categoria, disponibilità, fornitore; ordinati per codice).
+// Usata anche da Excel e PDF, così esportano esattamente ciò che si vede.
+function _ricambiFiltrati() {
+  const val = id => document.getElementById(id)?.value || '';
+  const search = val('searchRicambi').toLowerCase().trim();
+  const filtrocat = val('filterCatRicambio');
+  const filtroSoglia = val('filterSogliaRicambio');
+  const filtroFornitore = val('filterFornitoreRicambio');
+  return (DB.ricambi || []).filter(r => {
     if (!r || typeof r !== 'object') return false;
     const matchStr = !search ||
       String(r.codice||'').toLowerCase().includes(search) ||
@@ -17237,6 +17230,28 @@ function renderRicambi() {
     const codB = String(b.codice || '').toLowerCase();
     return codA.localeCompare(codB);
   });
+}
+
+// Riga di testo con i filtri attivi, per il titolo del PDF
+function _descrizioneFiltriRicambi() {
+  const testo = id => { const el = document.getElementById(id); return el && el.value ? el.options[el.selectedIndex].text : ''; };
+  const cerca = document.getElementById('searchRicambi')?.value.trim();
+  return [cerca ? `ricerca "${cerca}"` : '', testo('filterCatRicambio'), testo('filterSogliaRicambio'), testo('filterFornitoreRicambio')].filter(Boolean).join(' · ');
+}
+
+function renderRicambi() {
+  const searchInput = document.getElementById('searchRicambi');
+  if (!searchInput) return;
+  // Aggiorna opzioni fornitore mantenendo la selezione corrente
+  const fSel = document.getElementById('filterFornitoreRicambio');
+  if (fSel) {
+    const fornitoriUnici = [...new Set((DB.ricambi||[]).map(r => r ? (r.fornitore||'') : '').filter(Boolean))].sort();
+    const fCurrent = fSel.value;
+    fSel.innerHTML = '<option value="">Tutti i fornitori</option>' +
+      fornitoriUnici.map(f => `<option value="${escRaw(f)}"${f === fCurrent ? ' selected' : ''}>${escHtml(f)}</option>`).join('');
+  }
+
+  const list = _ricambiFiltrati();
 
   const countEl = document.getElementById('ricambi-count');
   if (countEl) countEl.textContent = `${list.length} codice${list.length !== 1 ? 'i' : ''}`;
