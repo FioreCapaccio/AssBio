@@ -198,6 +198,8 @@
     .cal-day.cal-day-festivo .cal-day-num { color: var(--danger, #dc2626); }
     .cal-festa { font-size: 0.6rem; font-weight: 600; color: var(--danger, #dc2626); margin-left: 4px; }
     .cal-day:hover { background: var(--surface2); border-color: var(--accent); }
+    .cal-day.cal-day-drop { background: var(--surface2); border-color: var(--accent); outline: 2px dashed var(--accent); outline-offset: -3px; }
+    .cal-event[draggable="true"] { cursor: grab; }
     .cal-day.cal-day-out { opacity: 0.4; }
     .cal-day.cal-day-today { border-color: var(--accent); border-width: 2px; }
     .cal-day-num { font-size: 0.78rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3905,7 +3907,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.66 • 1 dic 2026';
+const APP_VERSION = '2.10.67 • 5 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -11313,6 +11315,38 @@ function _iconaTipoIntervento(tipo) {
   return cat ? _TIPO_INTERVENTO_ICONE[cat] : null;
 }
 
+// ---- Trascinamento di un appuntamento su un altro giorno del calendario ----
+let _dragAppId = null;
+function _dragAppuntamentoInizio(ev, id) {
+  _dragAppId = id;
+  ev.dataTransfer.effectAllowed = 'move';
+  ev.dataTransfer.setData('text/plain', String(id)); // alcuni browser non avviano il drag senza dati
+}
+function _dragAppuntamentoFine() {
+  _dragAppId = null;
+  document.querySelectorAll('.cal-day-drop').forEach(el => el.classList.remove('cal-day-drop'));
+}
+function _dragAppuntamentoSopra(ev) {
+  if (_dragAppId == null) return; // trascinamento di altro (es. file): non è per noi
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = 'move';
+  ev.currentTarget.classList.add('cal-day-drop');
+}
+function _dropAppuntamento(ev, dataStr) {
+  if (_dragAppId == null) return;
+  ev.preventDefault();
+  const id = _dragAppId;
+  _dragAppuntamentoFine();
+  const a = DB.appuntamenti.find(x => x.id === id);
+  if (!a || a.data === dataStr) return;
+  const vecchia = a.data;
+  a.data = dataStr;
+  DB.auditLog('update', 'appuntamento', id, `Spostato appuntamento dal ${vecchia} al ${dataStr} (trascinamento nel calendario)`);
+  DB.save();
+  renderAll();
+  mostraToast(`📅 Appuntamento spostato al ${fmtDate(dataStr)}`, 'success');
+}
+
 function renderCalendarioAppuntamenti() {
   const grid = document.getElementById('calAppGrid');
   const titolo = document.getElementById('calAppTitolo');
@@ -11380,11 +11414,11 @@ function renderCalendarioAppuntamenti() {
       const label = cl ? cl.ragione : (senzaCliente ? a.clienteDatiPortale.ragione : 'N/D');
       const iconaTipo = _iconaTipoIntervento(a.tipo);
       const titolo = (a.origine === 'merck' ? '📥 Da portale Merck · ' : '') + (senzaCliente ? '⚠️ Cliente non in archivio · ' : '') + (iconaTipo ? iconaTipo.titolo + ' · ' : '') + label + (a.stato ? ' · ' + a.stato : '');
-      return `<div class="cal-event" style="background:${colore};${senzaCliente ? 'outline:2px dashed #f59e0b;outline-offset:-2px;' : ''}" title="${escAttr(titolo)}" onclick="event.stopPropagation(); openAppuntamentoModal(${a.id})">${senzaCliente ? '⚠️ ' : ''}${iconaTipo ? iconaTipo.icona + ' ' : ''}${escHtml(label)}</div>`;
+      return `<div class="cal-event" draggable="true" ondragstart="_dragAppuntamentoInizio(event, ${a.id})" ondragend="_dragAppuntamentoFine()" style="background:${colore};${senzaCliente ? 'outline:2px dashed #f59e0b;outline-offset:-2px;' : ''}" title="${escAttr(titolo + ' — trascina su un altro giorno per spostarlo')}" onclick="event.stopPropagation(); openAppuntamentoModal(${a.id})">${senzaCliente ? '⚠️ ' : ''}${iconaTipo ? iconaTipo.icona + ' ' : ''}${escHtml(label)}</div>`;
     }).join('');
     const altriHtml = eventiGiorno.length > maxMostrati ? `<div class="cal-more">+${eventiGiorno.length - maxMostrati} altri</div>` : '';
 
-    celle.push(`<div class="cal-day${fuoriMese?' cal-day-out':''}${isOggi?' cal-day-today':''}${_classeGiornoCal(dataStr)}" onclick="apriNuovoAppuntamentoData('${dataStr}')" title="${_nomeFestivo(dataStr) ? _nomeFestivo(dataStr) + ' — ' : ''}Clicca per creare un appuntamento il ${fmtDate(dataStr)}">
+    celle.push(`<div class="cal-day${fuoriMese?' cal-day-out':''}${isOggi?' cal-day-today':''}${_classeGiornoCal(dataStr)}" onclick="apriNuovoAppuntamentoData('${dataStr}')" ondragover="_dragAppuntamentoSopra(event)" ondragleave="this.classList.remove('cal-day-drop')" ondrop="_dropAppuntamento(event, '${dataStr}')" title="${_nomeFestivo(dataStr) ? _nomeFestivo(dataStr) + ' — ' : ''}Clicca per creare un appuntamento il ${fmtDate(dataStr)}">
       <div class="cal-day-num">${dataCella.getDate()}${_etichettaFestivo(dataStr)}</div>
       <div class="cal-day-events">${eventiHtml}${altriHtml}</div>
     </div>`);
