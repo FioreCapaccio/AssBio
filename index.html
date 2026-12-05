@@ -2953,7 +2953,7 @@
       <div id="moviSelectRicambioWrap" style="display:none;margin-bottom:14px;">
         <div class="form-group">
           <label for="movi_ric_sel">Ricambio <span class="req">*</span></label>
-          <select id="movi_ric_sel">
+          <select id="movi_ric_sel" onchange="_suggerisciLottoCarico()">
             <option value="">-- Seleziona ricambio --</option>
           </select>
         </div>
@@ -3907,7 +3907,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.67 • 5 dic 2026';
+const APP_VERSION = '2.10.68 • 5 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -12293,6 +12293,7 @@ function openStoricoRicambio(id) {
   (r.lotti||[]).forEach(l => {
     // Se il lotto ha un bollaId o la nota indica che proviene da una bolla, saltiamo
     if (l.bollaId || (l.note && l.note.includes('Da bolla'))) return;
+    if (l.daMovimento) return; // mostrato dal registro movimenti manuali qui sotto
 
     movimenti.push({
       tipo: 'carico',
@@ -12301,6 +12302,20 @@ function openStoricoRicambio(id) {
       lotto: l.lotto||'—',
       fornitore: l.fornitore||'—',
       note: l.note||'',
+      ref: '',
+      refId: null,
+    });
+  });
+
+  // Movimenti manuali (carichi e scarichi registrati da "Movimenta"/"Registra carico")
+  (r.movimenti||[]).forEach(m => {
+    movimenti.push({
+      tipo: m.tipo,
+      data: m.data||'',
+      qta: m.qta,
+      lotto: m.lotto||'—',
+      fornitore: m.fornitore||'',
+      note: (m.tipo === 'scarico' ? 'Scarico manuale' : 'Carico manuale') + (m.note ? ' — ' + m.note : ''),
       ref: '',
       refId: null,
     });
@@ -12518,6 +12533,7 @@ function openMoviRicambio(id) {
   document.getElementById('movi_scadenza').value = '';
   document.getElementById('movi_carico_data').value = today();
   document.getElementById('movi_lotto_fornitore').value = r.fornitore||'';
+  _suggerisciLottoCarico();
   toggleLottoFields();
   openModal('modalMoviRicambio');
 }
@@ -12551,19 +12567,23 @@ function openCarico(id = null) {
   document.getElementById('movi_carico_data').value = today();
   document.getElementById('movi_lotto_fornitore').value = '';
   
-  // Popola datalist lotti per il ricambio selezionato
-  const dl = document.getElementById('dl_lotti_movi');
-  if (dl && id) {
-    const r = DB.ricambi.find(x => x.id === id);
-    if (r && r.lotti) {
-      dl.innerHTML = r.lotti.map(l => `<option value="${escRaw(l.lotto)}">`).join('');
-    } else {
-      dl.innerHTML = '';
-    }
-  }
+  _suggerisciLottoCarico();
   
   toggleLottoFields();
   openModal('modalMoviRicambio');
+}
+
+// Nel carico propone il lotto già presente: quello caricato più di recente (meglio se ancora
+// con giacenza); gli altri restano nell'elenco a tendina del campo. Si può sempre cambiare.
+function _suggerisciLottoCarico() {
+  const rid = moviRicambioId || parseInt(document.getElementById('movi_ric_sel').value);
+  const r = rid ? DB.ricambi.find(x => x.id === rid) : null;
+  const lotti = ((r && r.lotti) || []).filter(l => l.lotto && l.lotto !== '—');
+  const dl = document.getElementById('dl_lotti_movi');
+  if (dl) dl.innerHTML = lotti.map(l => `<option value="${escRaw(l.lotto)}">`).join('');
+  const recente = arr => arr.slice().sort((a, b) => (b.carico || '').localeCompare(a.carico || ''))[0];
+  const s = recente(lotti.filter(l => l.qta > 0)) || recente(lotti);
+  document.getElementById('movi_lotto').value = s ? s.lotto : '';
 }
 
 function toggleLottoFields() {
@@ -12637,6 +12657,10 @@ function confermaMovi() {
   const tipo = document.getElementById('movi_tipo').value;
   const qta = parseFloat(document.getElementById('movi_qta').value)||0;
   if (qta <= 0) { mostraToast('Inserisci una quantità valida'); return; }
+  if (!Array.isArray(r.movimenti)) r.movimenti = [];
+  const noteMov = document.getElementById('movi_note').value.trim();
+  const logMov = (t, q, lotto, extra) => r.movimenti.push(Object.assign(
+    { tipo: t, data: today(), qta: q, lotto: lotto || '—', note: noteMov }, extra || {}));
 
   if (tipo === 'carico') {
     if (!r.lotti) r.lotti = [];
@@ -12650,8 +12674,9 @@ function confermaMovi() {
     const existingLotto = (lottoNum !== '—') ? r.lotti.find(l => l.lotto === lottoNum) : null;
     
     if (existingLotto) {
+      // qtaIniziale e data restano quelli del primo carico: gli aggiunti sono nel registro movimenti
+      if (existingLotto.qtaIniziale == null) existingLotto.qtaIniziale = existingLotto.qta;
       existingLotto.qta = Math.round((existingLotto.qta + qta) * 100) / 100;
-      existingLotto.carico = carico; 
       if (scadenza) existingLotto.scadenza = scadenza;
       if (fornitore) existingLotto.fornitore = fornitore;
     } else {
@@ -12663,9 +12688,11 @@ function confermaMovi() {
         scadenza, 
         carico, 
         fornitore, 
-        note
+        note,
+        daMovimento: true // già nel registro movimenti: lo storico non lo ripete dai lotti
       });
     }
+    logMov('carico', qta, lottoNum, { data: carico, fornitore });
   } else {
     // Scarico: usa le qty per lotto se l'utente le ha specificate
     const lottoInputs = document.querySelectorAll('.scarica-lotto-qty');
@@ -12677,6 +12704,7 @@ function confermaMovi() {
           const lotto = (r.lotti||[]).find(l => l.id === lid);
           if (lotto) { 
             lotto.qta = Math.round(Math.max(0, lotto.qta - q) * 100) / 100;
+            logMov('scarico', -q, lotto.lotto);
           }
         }
       });
@@ -12691,9 +12719,11 @@ function confermaMovi() {
           const toRemove = Math.min(l.qta, rimanente);
           l.qta = Math.round((l.qta - toRemove) * 100) / 100;
           rimanente -= toRemove;
+          logMov('scarico', -toRemove, l.lotto);
         }
       } else {
         r.qta = Math.round(Math.max(0, (parseFloat(r.qta) || 0) - qta) * 100) / 100;
+        logMov('scarico', -qta, '—');
       }
     }
   }
