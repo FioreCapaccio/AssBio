@@ -1045,6 +1045,21 @@ function registraCanaliMerck() {
     return { ok: true };
   });
 
+  // Come sopra, ma posizionandosi sul Work Order dell'intervento aperto nell'app.
+  ipcMain.handle('merck:vaiAlWo', async (event, wo, urlGrezzo, forza) => {
+    const url = validaUrlPortale(urlGrezzo);
+    if (!url) return { ok: false, errore: "Imposta prima l'URL del portale Merck nelle Impostazioni." };
+    if (!merckFinestraLogin || merckFinestraLogin.isDestroyed()) {
+      const accesso = await avviaLoginMerck(url, { visibile: true });
+      if (!accesso.connesso) return { ok: false, errore: `Accedi al portale Merck, poi premi di nuovo per aprire il ${wo}.` };
+    }
+    try {
+      return await require('./lib/merck-vai-wo.js').vaiAlWo(merckFinestraLogin.webContents, wo, url, { forza: !!forza, mostra: merckMostraFinestra });
+    } catch (e) {
+      return { ok: false, errore: 'Errore nell\'apertura del Work Order: ' + (e.message || e) };
+    }
+  });
+
   ipcMain.handle('merck:statoCorrente', () => merckStato);
 
   // Scaricamento HTTP semplice (basta per portali classici a tabelle/HTML)

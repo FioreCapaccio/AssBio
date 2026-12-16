@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('merckPortal', {
   // Accesso in background: login() si risolve a esito noto ({connesso, manuale, dettaglio});
   // mostraFinestra() porta in primo piano la finestra del portale (o ne apre una visibile).
   mostraFinestra: (url) => ipcRenderer.invoke('merck:mostraFinestra', url),
+  vaiAlWo: (wo, url, forza) => ipcRenderer.invoke('merck:vaiAlWo', wo, url, forza),
   statoCorrente: () => ipcRenderer.invoke('merck:statoCorrente'),
   onStato: (callback) => ipcRenderer.on('merck:stato', (event, stato) => callback(stato)),
   salvaCredenziali: (user, password) => ipcRenderer.invoke('merck:salvaCredenziali', user, password),

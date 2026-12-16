@@ -2383,7 +2383,7 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-ghost" onclick="merckMostraFinestra()">🌐 Apri portale Merck</button>
+      <button class="btn btn-ghost" onclick="rmApriPortale()">🌐 Apri portale Merck</button>
       <button class="btn btn-primary" onclick="rmCompila()">📋 Compila form Merck</button>
     </div>
   </div>
@@ -3938,7 +3938,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.74 • 17 dic 2026';
+const APP_VERSION = '2.10.75 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -11439,6 +11439,21 @@ function _rmRenderTabella(valori, note) {
   }
   document.getElementById('rmTabella').innerHTML = html;
   document.getElementById('rmRisultati').style.display = '';
+}
+
+// Apre il portale direttamente sul Work Order di questa Routine Maintenance.
+async function rmApriPortale() {
+  const url = merckUrlSalvato();
+  if (!window.merckPortal || !url) return merckMostraFinestra();
+  const { wo } = _rm;
+  const vai = forza => window.merckPortal.vaiAlWo(wo, url, forza).catch(e => ({ ok: false, errore: e.message || String(e) }));
+  mostraToast(`Cerco il ${wo} sul portale…`, 'info');
+  let res = await vai(false);
+  if (res.daConfermare) {
+    if (!confirm(`Nel portale è aperto il form del ${res.daConfermare} con dei valori scritti.\n\nSe passo al ${wo}, quelli non salvati si perdono. Procedo?`)) return;
+    res = await vai(true);
+  }
+  if (!res.ok) mostraToast(res.errore || 'Impossibile aprire il Work Order', 'warning');
 }
 
 async function rmCompila() {
