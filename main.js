@@ -1112,55 +1112,12 @@ function registraCanaliMerck() {
   // Compilazione automatica del form Routine Maintenance nella finestra Merck.
   // `valori` è un oggetto {labelMerck: valore, ...}; il JS iniettato cerca i campi
   // per testo dell'etichetta e li compila, poi riporta quanti ne ha trovati.
-  ipcMain.handle('merck:compilaForm', async (event, valori) => {
+  ipcMain.handle('merck:compilaForm', async (event, valori, atteso) => {
     if (!merckFinestraLogin || merckFinestraLogin.isDestroyed()) {
       return { ok: false, errore: 'La finestra del portale Merck non è aperta. Aprila e naviga al form prima di compilare.' };
     }
-    if (!valori || typeof valori !== 'object') return { ok: false, errore: 'Nessun valore da compilare.' };
-    // Lo script gira nel contesto della pagina Merck (Salesforce Lightning).
-    const script = `(function(V){
-      var setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
-      var filled=0, missed=[];
-      // Raccogli tutte le radici (documento + shadow DOM)
-      function roots(r,out){out.push(r);r.querySelectorAll('*').forEach(function(e){if(e.shadowRoot)roots(e.shadowRoot,out);});return out;}
-      var R=roots(document,[]);
-      function findInputsByLabel(label){
-        var inputs=[];
-        for(var ri=0;ri<R.length;ri++){
-          var r=R[ri], rows=r.querySelectorAll('tr');
-          for(var i=0;i<rows.length;i++){
-            var cells=rows[i].querySelectorAll('td,th');
-            if(cells.length<3) continue;
-            var txt=(cells[0].textContent||'').trim().replace(/\\s+/g,' ');
-            if(txt.toLowerCase()===label.toLowerCase()){
-              var inps=[];
-              for(var c=1;c<cells.length;c++){
-                var inp=cells[c].querySelector('input:not([type=hidden]),textarea');
-                if(inp && !inp.readOnly && !inp.disabled) inps.push(inp);
-              }
-              if(inps.length) return inps;
-            }
-          }
-        }
-        return inputs;
-      }
-      for(var label in V){
-        var val=V[label], inps=findInputsByLabel(label);
-        if(!inps.length){missed.push(label);continue;}
-        for(var j=0;j<Math.min(inps.length,2);j++){
-          if(inps[j].tagName==='TEXTAREA'){inps[j].value=val;}
-          else{setter.call(inps[j],val);}
-          inps[j].dispatchEvent(new Event('input',{bubbles:true}));
-          inps[j].dispatchEvent(new Event('change',{bubbles:true}));
-          inps[j].dispatchEvent(new FocusEvent('blur',{bubbles:true}));
-        }
-        filled++;
-      }
-      return {filled:filled,total:Object.keys(V).length,missed:missed};
-    })(${JSON.stringify(valori)})`;
     try {
-      const result = await merckFinestraLogin.webContents.executeJavaScript(script, true);
-      return { ok: true, ...result };
+      return await require('./lib/rm-compila.js').compila(merckFinestraLogin.webContents, valori, atteso);
     } catch (e) {
       return { ok: false, errore: 'Errore nell\'esecuzione: ' + (e.message || e) };
     }
@@ -1227,6 +1184,7 @@ function registraCanaliMerck() {
         });
       }
       const merged = {};
+      const seriali = new Set();
       for (let i = 0; i < percorsi.length; i++) {
         event.sender.send('merck:ocrProgresso', { i: i + 1, tot: percorsi.length });
         const pngBuf = await _rmPrepare(percorsi[i]);
@@ -1237,13 +1195,14 @@ function registraCanaliMerck() {
         }));
         const engine = { words: () => words, digits: () => null, w: data.width || 1, h: data.height || 1 };
         const result = await ocrCLX.readScreen(engine);
+        if (result && result.serial) seriali.add(result.serial);
         if (result && result.fields) {
           for (const [k, v] of Object.entries(result.fields)) {
             if (!merged[k] || v.low === false) merged[k] = v;
           }
         }
       }
-      return { ok: true, fields: Object.fromEntries(Object.entries(merged).map(([k, v]) => [k, v.v])) };
+      return { ok: true, seriali: [...seriali], fields: Object.fromEntries(Object.entries(merged).map(([k, v]) => [k, v.v])) };
     } catch (e) {
       return { ok: false, errore: e.message || String(e) };
     }

@@ -2014,6 +2014,17 @@
         <p>Carica le foto del display CLX, estrai i parametri con OCR e compila automaticamente il form sul portale Merck.</p>
       </div>
     </div>
+    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px;">
+      <div class="form-group">
+        <label for="rmWo">Work Order <span class="req">*</span></label>
+        <input type="text" id="rmWo" list="rmListaWo" placeholder="es. WO-03198643" autocomplete="off" onfocus="rmElencoWo()" onchange="rmCambiaWo()">
+        <datalist id="rmListaWo"></datalist>
+      </div>
+      <div class="form-group">
+        <label for="rmMatricola">Matricola <span class="req">*</span></label>
+        <input type="text" id="rmMatricola" autocomplete="off" onchange="rmReset()">
+      </div>
+    </div>
     <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
       <button class="btn btn-primary" onclick="rmSelezionaFoto()">📷 Seleziona foto</button>
       <button class="btn btn-primary" onclick="rmAnalizza()" id="rmBtnAnalizza" disabled>🔍 Analizza</button>
@@ -3938,7 +3949,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.70 • 16 dic 2026';
+const APP_VERSION = '2.10.71 • 16 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -11310,9 +11321,9 @@ const RM_MAP = [
     { label: 'Voltaggio EDI canale 2', ocr: 'ch2V', u: 'V' },
     { label: 'Voltaggio EDI canale 3', ocr: 'ch3V', u: 'V' },
     { label: 'Differenza EDI', ocr: 'ediDP', u: 'bar' },
-    { label: 'Corrente EDI canale 1', ocr: 'ch1I', u: 'A' },
-    { label: 'Corrente EDI canale 2', ocr: 'ch2I', u: 'A' },
-    { label: 'Corrente EDI canale 3', ocr: 'ch3I', u: 'A' },
+    { label: 'Corrente EDI canale 1', ocr: 'ch1I', u: 'mA' },
+    { label: 'Corrente EDI canale 2', ocr: 'ch2I', u: 'mA' },
+    { label: 'Corrente EDI canale 3', ocr: 'ch3I', u: 'mA' },
   ]},
   { sez: 'Prestazioni e qualità punto d\'uso', campi: [
     { label: 'Resistività prodotto Elix', ocr: 'ediRes', u: 'MΩ·cm' },
@@ -11323,11 +11334,55 @@ const RM_MAP = [
 ];
 
 let _rmPercorsi = [];
+let _rmGiro = 0; // cambia a ogni reset: scarta un OCR avviato per il WO precedente
+
+// WO noti in AssBio (appuntamenti e interventi) con la loro matricola
+function rmWorkOrders() {
+  const m = new Map();
+  const add = (wo, sn) => {
+    wo = String(wo || '').trim().toUpperCase(); sn = String(sn || '').trim().toUpperCase();
+    if (/^WO-\d+$/.test(wo) && sn) m.set(wo, sn);
+  };
+  (DB.appuntamenti || []).forEach(a => (a.strumenti || []).forEach(s => add(s.numeroChiamata, s.seriale)));
+  (DB.interventi || []).forEach(i => add(i.numero, i.seriale));
+  return m;
+}
+
+function rmElencoWo() {
+  document.getElementById('rmListaWo').innerHTML = [...rmWorkOrders()].sort().reverse()
+    .map(([wo, sn]) => `<option value="${escRaw(wo)}">${escRaw(sn)}</option>`).join('');
+}
+
+function rmAtteso() {
+  return {
+    wo: document.getElementById('rmWo').value.trim().toUpperCase(),
+    matricola: document.getElementById('rmMatricola').value.trim().toUpperCase()
+  };
+}
+
+function rmCambiaWo() {
+  const campo = document.getElementById('rmWo');
+  campo.value = campo.value.trim().toUpperCase();
+  document.getElementById('rmMatricola').value = rmWorkOrders().get(campo.value) || '';
+  rmReset();
+}
+
+// Foto e valori valgono per un solo WO: cambiando WO o matricola si riparte da zero.
+function rmReset() {
+  _rmGiro++;
+  _rmPercorsi = [];
+  ['rmStatoFoto', 'rmProgresso', 'rmMiniature', 'rmTabella'].forEach(id => document.getElementById(id).textContent = '');
+  document.getElementById('rmRisultati').style.display = 'none';
+  document.getElementById('rmBtnAnalizza').disabled = true;
+}
 
 async function rmSelezionaFoto() {
   if (!window.merckPortal) { mostraToast('Disponibile solo nell\'app desktop.', 'warning'); return; }
+  const atteso = rmAtteso();
+  if (!/^WO-\d+$/.test(atteso.wo) || !atteso.matricola) { mostraToast('Prima indica il Work Order (WO-…) e la matricola.', 'warning'); return; }
   const res = await window.merckPortal.selezionaFoto();
   if (!res || !res.ok) return;
+  rmReset();
   _rmPercorsi = res.foto.map(f => f.percorso);
   document.getElementById('rmStatoFoto').textContent = `${res.foto.length} foto selezionate`;
   document.getElementById('rmBtnAnalizza').disabled = false;
@@ -11339,7 +11394,6 @@ async function rmSelezionaFoto() {
     im.title = f.nome;
     cont.appendChild(im);
   });
-  document.getElementById('rmRisultati').style.display = 'none';
 }
 
 async function rmAnalizza() {
@@ -11351,10 +11405,22 @@ async function rmAnalizza() {
   if (window.merckPortal.onOcrProgresso) {
     window.merckPortal.onOcrProgresso(p => { prog.textContent = `OCR foto ${p.i}/${p.tot}...`; });
   }
+  const giro = _rmGiro;
   const res = await window.merckPortal.analizzaFoto(_rmPercorsi).catch(e => ({ ok: false, errore: e.message || String(e) }));
+  if (giro !== _rmGiro) return;
   btn.disabled = false;
   if (!res.ok) { prog.textContent = ''; mostraToast('Errore OCR: ' + (res.errore || 'sconosciuto'), 'danger'); return; }
   prog.textContent = '';
+  // La matricola letta dall'OCR può avere qualche carattere sbagliato: fino a 3 si chiede, oltre si blocca.
+  const { wo, matricola } = rmAtteso();
+  const diversi = sn => sn.length !== matricola.length ? 99 : [...sn].filter((c, i) => c !== matricola[i]).length;
+  const estranea = res.seriali.find(sn => diversi(sn) > 3);
+  if (estranea) { rmReset(); mostraToast(`Foto di un altro strumento (${estranea}): il ${wo} è per la matricola ${matricola}.`, 'danger'); return; }
+  const dubbie = res.seriali.filter(sn => diversi(sn));
+  if (dubbie.length && !confirm(`Nelle foto leggo la matricola ${dubbie.join(', ')}, il ${wo} è per la ${matricola}.\n\nPuò essere un errore di lettura. Le foto sono davvero della ${matricola}?`)) { rmReset(); return; }
+  document.getElementById('rmStatoFoto').textContent = res.seriali.length
+    ? `${wo} — matricola ${matricola}`
+    : `${wo} — matricola non letta nelle foto: controlla che siano della ${matricola}`;
   _rmRenderTabella(res.fields);
 }
 
@@ -11386,9 +11452,9 @@ async function rmCompila() {
   const valori = {};
   inputs.forEach(inp => { const v = inp.value.trim(); if (v) valori[inp.dataset.label] = v; });
   if (!Object.keys(valori).length) { mostraToast('Nessun valore da compilare.', 'warning'); return; }
-  const res = await window.merckPortal.compilaForm(valori).catch(e => ({ ok: false, errore: e.message || String(e) }));
+  const res = await window.merckPortal.compilaForm(valori, rmAtteso()).catch(e => ({ ok: false, errore: e.message || String(e) }));
   if (!res.ok) { mostraToast('Errore: ' + (res.errore || 'sconosciuto'), 'danger'); return; }
-  let msg = `Compilati ${res.filled}/${res.total} campi.`;
+  let msg = `${res.wo}: compilati ${res.filled}/${res.total} campi.`;
   if (res.missed && res.missed.length) msg += ` Non trovati: ${res.missed.join(', ')}`;
   mostraToast(msg, res.missed && res.missed.length ? 'warning' : 'success');
 }

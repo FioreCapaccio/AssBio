@@ -51,7 +51,7 @@ contextBridge.exposeInMainWorld('merckPortal', {
   credenzialiInfo: () => ipcRenderer.invoke('merck:credenzialiInfo'),
   salvaHtml: (html) => ipcRenderer.invoke('merck:salvaHtml', html),
   salvaHtmlLogin: () => ipcRenderer.invoke('merck:salvaHtmlLogin'),
-  compilaForm: (valori) => ipcRenderer.invoke('merck:compilaForm', valori),
+  compilaForm: (valori, atteso) => ipcRenderer.invoke('merck:compilaForm', valori, atteso),
   selezionaFoto: () => ipcRenderer.invoke('merck:selezionaFoto'),
   analizzaFoto: (percorsi) => ipcRenderer.invoke('merck:analizzaFoto', percorsi),
   onOcrProgresso: (cb) => ipcRenderer.on('merck:ocrProgresso', (ev, prog) => cb(prog)),
