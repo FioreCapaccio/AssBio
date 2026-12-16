@@ -943,7 +943,6 @@
   <button data-section="interventi" onclick="showSection('interventi')">🔧 Interventi</button>
   <button data-section="ricambi" onclick="showSection('ricambi')">📦 Ricambi</button>
   <button data-section="fornitori" onclick="showSection('fornitori')">🏭 Fornitori</button>
-  <button data-section="merckrm" onclick="showSection('merckrm')">📋 RM Merck</button>
   <div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
     <button id="btnMerckNav" class="btn-sync-nav" onclick="merckMostraFinestra()" title="Mostra la finestra del portale Merck" style="display:none;">🌐 Merck</button>
     <button id="navSyncBtn" class="btn-sync-nav" onclick="gestisciSyncNav()" title="Sincronizzazione Cloud">☁️ Cloud</button>
@@ -2007,45 +2006,6 @@
   </div>
 
   <!-- ===== ROUTINE MAINTENANCE MERCK ===== -->
-  <div id="section-merckrm" class="section">
-    <div class="page-header">
-      <div>
-        <h2>Routine Maintenance Merck</h2>
-        <p>Carica le foto del display CLX, estrai i parametri con OCR e compila automaticamente il form sul portale Merck.</p>
-      </div>
-    </div>
-    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px;">
-      <div class="form-group">
-        <label for="rmWo">Work Order <span class="req">*</span></label>
-        <input type="text" id="rmWo" list="rmListaWo" placeholder="es. WO-03198643" autocomplete="off" onfocus="rmElencoWo()" onchange="rmCambiaWo()">
-        <datalist id="rmListaWo"></datalist>
-      </div>
-      <div class="form-group">
-        <label for="rmMatricola">Matricola <span class="req">*</span></label>
-        <input type="text" id="rmMatricola" autocomplete="off" onchange="rmReset()">
-      </div>
-    </div>
-    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
-      <button class="btn btn-primary" onclick="rmSelezionaFoto()">📷 Seleziona foto</button>
-      <button class="btn btn-primary" onclick="rmAnalizza()" id="rmBtnAnalizza" disabled>🔍 Analizza</button>
-      <span id="rmStatoFoto" style="color:var(--text-muted); font-size:.85rem;"></span>
-      <span id="rmProgresso" style="color:var(--text-muted); font-size:.85rem;"></span>
-    </div>
-    <div id="rmMiniature" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;"></div>
-    <div id="rmRisultati" style="display:none;">
-      <div class="table-wrap" style="margin-bottom:16px;">
-        <table class="data-table" style="max-width:700px;">
-          <thead><tr><th style="width:50%">Parametro Merck</th><th style="width:30%">Valore</th><th style="width:20%">Unità</th></tr></thead>
-          <tbody id="rmTabella"></tbody>
-        </table>
-      </div>
-      <div style="display:flex; gap:12px; flex-wrap:wrap;">
-        <button class="btn btn-ghost" onclick="merckMostraFinestra()">🌐 Apri portale Merck</button>
-        <button class="btn btn-primary" onclick="rmCompila()">📋 Compila form Merck</button>
-      </div>
-    </div>
-  </div>
-
 </main>
 
 <!-- ============================= MODALI ============================= -->
@@ -2396,6 +2356,35 @@
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="_codaConversioneAppuntamento=null; closeModal('modalIntervento')">Annulla</button>
       <button class="btn btn-primary" onclick="salvaIntervento()">Salva intervento</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL ROUTINE MAINTENANCE MERCK (si apre dalla scheda intervento) -->
+<div class="modal-overlay" id="modalRM">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h3 id="rmTitolo">Routine Maintenance</h3>
+      <button class="modal-close" onclick="closeModal('modalRM')" aria-label="Chiudi">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+        <button class="btn btn-primary" onclick="rmSelezionaFoto()">📷 Seleziona foto</button>
+        <button class="btn btn-primary" onclick="rmAnalizza()" id="rmBtnAnalizza" disabled>🔍 Analizza</button>
+        <span id="rmStatoFoto" style="color:var(--text-muted); font-size:.85rem;"></span>
+        <span id="rmProgresso" style="color:var(--text-muted); font-size:.85rem;" aria-live="polite"></span>
+      </div>
+      <div id="rmMiniature" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;"></div>
+      <div id="rmRisultati" class="table-wrap" style="display:none;">
+        <table class="data-table">
+          <thead><tr><th style="width:55%">Parametro Merck</th><th style="width:30%">Valore</th><th style="width:15%">Unità</th></tr></thead>
+          <tbody id="rmTabella" onchange="rmSalva()"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="merckMostraFinestra()">🌐 Apri portale Merck</button>
+      <button class="btn btn-primary" onclick="rmCompila()">📋 Compila form Merck</button>
     </div>
   </div>
 </div>
@@ -3949,7 +3938,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.72 • 16 dic 2026';
+const APP_VERSION = '2.10.73 • 16 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -8971,7 +8960,9 @@ function openInterventoModal(id = null) {
   // Gestione pulsante elimina nel header
   const actWrap = document.getElementById('modalInterventoActions');
   if (actWrap) {
-    actWrap.innerHTML = id ? `<button class="btn btn-outline-danger btn-sm" onclick="closeModal('modalIntervento'); eliminaIntervento(${id})">🗑️ Elimina</button>` : '';
+    const rm = i && /^WO-\d+$/i.test(String(i.numero || '').trim())
+      ? `<button class="btn btn-primary btn-sm" onclick="rmApri()">📋 Routine Maintenance</button>` : '';
+    actWrap.innerHTML = id ? rm + `<button class="btn btn-outline-danger btn-sm" onclick="closeModal('modalIntervento'); eliminaIntervento(${id})">🗑️ Elimina</button>` : '';
   }
 
   // Il campo Cliente è una combobox di ricerca (i_cliente_search + i_cliente nascosto), non
@@ -11333,41 +11324,41 @@ const RM_MAP = [
   ]},
 ];
 
+let _rm = null; // { id, wo, matricola } dell'intervento da cui è stata aperta
 let _rmPercorsi = [];
 let _rmGiro = 0; // cambia a ogni reset: scarta un OCR avviato per il WO precedente
+let _rmAscolta = false;
 
-// WO noti in AssBio (appuntamenti e interventi) con la loro matricola
-function rmWorkOrders() {
-  const m = new Map();
-  const add = (wo, sn) => {
-    wo = String(wo || '').trim().toUpperCase(); sn = String(sn || '').trim().toUpperCase();
-    if (/^WO-\d+$/.test(wo) && sn) m.set(wo, sn);
-  };
-  (DB.appuntamenti || []).forEach(a => (a.strumenti || []).forEach(s => add(s.numeroChiamata, s.seriale)));
-  (DB.interventi || []).forEach(i => add(i.numero, i.seriale));
-  return m;
-}
-
-function rmElencoWo() {
-  document.getElementById('rmListaWo').innerHTML = [...rmWorkOrders()].sort().reverse()
-    .map(([wo, sn]) => `<option value="${escRaw(wo)}">${escRaw(sn)}</option>`).join('');
-}
-
-function rmAtteso() {
-  return {
-    wo: document.getElementById('rmWo').value.trim().toUpperCase(),
-    matricola: document.getElementById('rmMatricola').value.trim().toUpperCase()
-  };
-}
-
-function rmCambiaWo() {
-  const campo = document.getElementById('rmWo');
-  campo.value = campo.value.trim().toUpperCase();
-  document.getElementById('rmMatricola').value = rmWorkOrders().get(campo.value) || '';
+// Si apre dalla scheda intervento: WO e matricola sono quelli dell'intervento, non si scelgono.
+function rmApri() {
+  const wo = document.getElementById('i_numero').value.trim().toUpperCase();
+  const matricola = document.getElementById('i_seriale').value.trim().toUpperCase();
+  if (!/^WO-\d+$/.test(wo)) { mostraToast('L\'intervento non ha un numero Work Order (WO-…).', 'warning'); return; }
+  if (!matricola) { mostraToast('Inserisci prima la matricola nell\'intervento.', 'warning'); return; }
+  _rm = { id: editInterventoId, wo, matricola };
   rmReset();
+  document.getElementById('rmTitolo').textContent = `Routine Maintenance — ${wo} · matricola ${matricola}`;
+  const salvato = (DB.interventi.find(x => x.id === _rm.id) || {}).rmMerck;
+  if (salvato && salvato.wo === wo && salvato.matricola === matricola) {
+    _rmRenderTabella(salvato.valori, salvato.note);
+    document.getElementById('rmStatoFoto').textContent = `Valori letti il ${fmtDate(salvato.data)}`;
+  }
+  openModal('modalRM');
 }
 
-// Foto e valori valgono per un solo WO: cambiando WO o matricola si riparte da zero.
+// Valori e avvisi restano sull'intervento (quindi legati a quel WO e a quella matricola)
+function rmSalva() {
+  const iv = _rm && DB.interventi.find(x => x.id === _rm.id);
+  if (!iv) return;
+  const valori = {}, note = {};
+  document.querySelectorAll('#rmTabella .rm-val').forEach(inp => {
+    if (inp.value.trim()) valori[inp.dataset.label] = inp.value.trim();
+    if (inp.dataset.nota) note[inp.dataset.label] = inp.dataset.nota;
+  });
+  iv.rmMerck = { wo: _rm.wo, matricola: _rm.matricola, valori, note, data: today() };
+  DB.save();
+}
+
 function rmReset() {
   _rmGiro++;
   _rmPercorsi = [];
@@ -11378,8 +11369,6 @@ function rmReset() {
 
 async function rmSelezionaFoto() {
   if (!window.merckPortal) { mostraToast('Disponibile solo nell\'app desktop.', 'warning'); return; }
-  const atteso = rmAtteso();
-  if (!/^WO-\d+$/.test(atteso.wo) || !atteso.matricola) { mostraToast('Prima indica il Work Order (WO-…) e la matricola.', 'warning'); return; }
   const res = await window.merckPortal.selezionaFoto();
   if (!res || !res.ok) return;
   rmReset();
@@ -11402,57 +11391,62 @@ async function rmAnalizza() {
   const btn = document.getElementById('rmBtnAnalizza');
   btn.disabled = true;
   prog.textContent = 'OCR in corso...';
-  if (window.merckPortal.onOcrProgresso) {
-    window.merckPortal.onOcrProgresso(p => { prog.textContent = `OCR foto ${p.i}/${p.tot}...`; });
+  if (!_rmAscolta && window.merckPortal.onOcrProgresso) {
+    _rmAscolta = true;
+    window.merckPortal.onOcrProgresso(p => { prog.textContent = `Lettura foto ${p.i}/${p.tot}...`; });
   }
   const giro = _rmGiro;
   const res = await window.merckPortal.analizzaFoto(_rmPercorsi).catch(e => ({ ok: false, errore: e.message || String(e) }));
   if (giro !== _rmGiro) return;
   btn.disabled = false;
-  if (!res.ok) { prog.textContent = ''; mostraToast('Errore OCR: ' + (res.errore || 'sconosciuto'), 'danger'); return; }
   prog.textContent = '';
+  if (!res.ok) { mostraToast('Errore OCR: ' + (res.errore || 'sconosciuto'), 'danger'); return; }
   // La matricola letta dall'OCR può avere qualche carattere sbagliato: fino a 3 si chiede, oltre si blocca.
-  const { wo, matricola } = rmAtteso();
+  const { wo, matricola } = _rm;
   const diversi = sn => sn.length !== matricola.length ? 99 : [...sn].filter((c, i) => c !== matricola[i]).length;
   const estranea = res.seriali.find(sn => diversi(sn) > 3);
   if (estranea) { rmReset(); mostraToast(`Foto di un altro strumento (${estranea}): il ${wo} è per la matricola ${matricola}.`, 'danger'); return; }
   const dubbie = res.seriali.filter(sn => diversi(sn));
   if (dubbie.length && !confirm(`Nelle foto leggo la matricola ${dubbie.join(', ')}, il ${wo} è per la ${matricola}.\n\nPuò essere un errore di lettura. Le foto sono davvero della ${matricola}?`)) { rmReset(); return; }
-  document.getElementById('rmStatoFoto').textContent = res.seriali.length
-    ? `${wo} — matricola ${matricola}`
-    : `${wo} — matricola non letta nelle foto: controlla che siano della ${matricola}`;
-  _rmRenderTabella(res.fields);
-}
+  document.getElementById('rmStatoFoto').textContent = res.seriali.length ? '' : `Matricola non letta nelle foto: controlla che siano della ${matricola}`;
 
-function _rmRenderTabella(ocr) {
-  const tbody = document.getElementById('rmTabella');
-  let html = '';
-  let trovati = 0, totali = 0;
-  for (const sez of RM_MAP) {
-    html += `<tr><td colspan="3" style="font-weight:600; background:var(--accent-light); color:var(--accent); padding:6px 10px;">${escHtml(sez.sez)}</td></tr>`;
-    for (const c of sez.campi) {
-      totali++;
-      let val = '';
-      if (ocr[c.ocr] !== undefined) {
-        val = ocr[c.ocr];
-        if (c.molt) val = +(val * c.molt).toFixed(1);
-        trovati++;
-      }
-      html += `<tr><td>${escHtml(c.label)}</td><td><input type="text" class="rm-val" data-label="${escRaw(c.label)}" value="${escRaw(String(val))}" style="width:100%; padding:4px 6px; border:1px solid var(--border); border-radius:4px; font-family:inherit;"></td><td style="color:var(--text-muted); font-size:.85rem;">${escHtml(c.u)}</td></tr>`;
+  const valori = {}, note = {};
+  for (const c of RM_MAP.flatMap(s => s.campi)) {
+    const f = res.campi[c.ocr];
+    if (!f) continue;
+    const v = c.molt ? +(f.v * c.molt).toFixed(1) : f.v;
+    // un valore incoerente con gli altri non si precompila: resta solo l'avviso
+    if (f.escluso) note[c.label] = `letto ${v}, non inserito: ${f.perche}`;
+    else {
+      valori[c.label] = String(v);
+      if (f.dubbio) note[c.label] = `da controllare${f.perche ? ': ' + f.perche : ''}`;
     }
   }
-  tbody.innerHTML = html;
+  _rmRenderTabella(valori, note);
+  rmSalva();
+  const n = Object.keys(valori).length, avvisi = Object.keys(note).length;
+  mostraToast(`Letti ${n} valori${avvisi ? `, ${avvisi} da controllare` : ''}. Confrontali con le foto.`, n ? (avvisi ? 'warning' : 'success') : 'warning');
+}
+
+function _rmRenderTabella(valori, note) {
+  let html = '';
+  for (const sez of RM_MAP) {
+    html += `<tr><td colspan="3" style="font-weight:600; background:var(--accent-light); color:var(--accent); padding:6px 10px; text-align:left;">${escHtml(sez.sez)}</td></tr>`;
+    for (const c of sez.campi) {
+      const nota = (note || {})[c.label] || '';
+      html += `<tr><td>${escHtml(c.label)}${nota ? `<div style="color:#b45309; font-size:.78rem;">⚠️ ${escHtml(nota)}</div>` : ''}</td><td><input type="text" class="rm-val" aria-label="${escRaw(c.label)}" data-label="${escRaw(c.label)}" data-nota="${escRaw(nota)}" value="${escRaw(valori[c.label] || '')}" style="width:100%; padding:4px 6px; border:1px solid ${nota ? '#d97706' : 'var(--border)'}; border-radius:4px; font-family:inherit;"></td><td style="color:var(--text-muted); font-size:.85rem;">${c.u ? escHtml(c.u) : ''}</td></tr>`;
+    }
+  }
+  document.getElementById('rmTabella').innerHTML = html;
   document.getElementById('rmRisultati').style.display = '';
-  mostraToast(`OCR completato: ${trovati}/${totali} parametri riconosciuti`, trovati > 0 ? 'success' : 'warning');
 }
 
 async function rmCompila() {
   if (!window.merckPortal) { mostraToast('Disponibile solo nell\'app desktop.', 'warning'); return; }
-  const inputs = document.querySelectorAll('#rmTabella .rm-val');
   const valori = {};
-  inputs.forEach(inp => { const v = inp.value.trim(); if (v) valori[inp.dataset.label] = v; });
+  document.querySelectorAll('#rmTabella .rm-val').forEach(inp => { const v = inp.value.trim(); if (v) valori[inp.dataset.label] = v; });
   if (!Object.keys(valori).length) { mostraToast('Nessun valore da compilare.', 'warning'); return; }
-  const res = await window.merckPortal.compilaForm(valori, rmAtteso()).catch(e => ({ ok: false, errore: e.message || String(e) }));
+  const res = await window.merckPortal.compilaForm(valori, { wo: _rm.wo, matricola: _rm.matricola }).catch(e => ({ ok: false, errore: e.message || String(e) }));
   if (!res.ok) { mostraToast('Errore: ' + (res.errore || 'sconosciuto'), 'danger'); return; }
   let msg = `${res.wo}: compilati ${res.filled}/${res.total} campi.`;
   if (res.missed && res.missed.length) msg += ` Non trovati: ${res.missed.join(', ')}`;

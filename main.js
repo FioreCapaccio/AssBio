@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const APP_URL = require('url').pathToFileURL(path.join(__dirname, 'index.html')).toString();
 
 // OCR engine per la Routine Maintenance Merck (caricato on-demand, vedi rmOcrAnalizza)
-const ocrCLX = require('./lib/ocr.js');
+const rmOcr = require('./lib/rm-ocr.js');
 
 // ============================================================================
 // ARCHIVIO LOCALE SU CARTELLA (dati/ con JSON per tabella + backups/ a rotazione)
@@ -1138,7 +1138,7 @@ function registraCanaliMerck() {
       try {
         if (/\.(heic|heif)$/i.test(p)) {
           // Chromium non mostra l'HEIC: miniatura convertita
-          const img = await _rmLeggi(p);
+          const img = await rmOcr.decodifica(p);
           thumb = await img.resize(require('jimp').AUTO, 120).getBase64Async('image/jpeg');
         } else {
           const mime = /\.png$/i.test(p) ? 'image/png' : 'image/jpeg';
@@ -1150,70 +1150,15 @@ function registraCanaliMerck() {
     return { ok: true, foto };
   });
 
-  // OCR sulle foto: preprocessing con Jimp (grayscale + contrast + resize), poi
-  // Tesseract + ocrCLX.readScreen() per estrarre i parametri del display CLX.
-  let _rmWorker = null;
-  // Le foto iPhone (HEIC/HEIF) non sono lette da Jimp: si decodificano prima in pixel grezzi.
-  async function _rmLeggi(filePath) {
-    const Jimp = require('jimp');
-    if (!/\.(heic|heif)$/i.test(filePath)) return Jimp.read(filePath);
-    const { width, height, data } = await require('heic-decode')({ buffer: await fsp.readFile(filePath) });
-    return new Jimp({ data: Buffer.from(data.buffer, data.byteOffset, data.byteLength), width, height });
-  }
-  async function _rmPrepare(filePath) {
-    const Jimp = require('jimp');
-    const img = await _rmLeggi(filePath);
-    const W = 2200;
-    img.resize(W, Jimp.AUTO).greyscale();
-    // Contrast stretch: trova min/max e scala a 0-255
-    let lo = 255, hi = 0;
-    img.scan(0, 0, img.bitmap.width, img.bitmap.height, function (x, y, idx) {
-      const g = this.bitmap.data[idx];
-      if (g < lo) lo = g; if (g > hi) hi = g;
-    });
-    if (hi > lo) {
-      const f = 255 / (hi - lo);
-      img.scan(0, 0, img.bitmap.width, img.bitmap.height, function (x, y, idx) {
-        const v = Math.round((this.bitmap.data[idx] - lo) * f);
-        this.bitmap.data[idx] = this.bitmap.data[idx + 1] = this.bitmap.data[idx + 2] = v;
-      });
-    }
-    return img.getBufferAsync(Jimp.MIME_PNG);
-  }
-
+  // Lettura delle foto del display CLX (vedi lib/rm-ocr.js).
   ipcMain.handle('merck:analizzaFoto', async (event, percorsi) => {
     if (!Array.isArray(percorsi) || !percorsi.length) return { ok: false, errore: 'Nessun percorso.' };
     try {
-      if (!_rmWorker) {
-        const Tesseract = require('tesseract.js');
-        const langDir = path.join(__dirname.replace('app.asar', 'app.asar.unpacked'), 'lib');
-        // In Electron tesseract.js tratta i percorsi locali come URL e fallisce: la lingua va letta come "cache".
-        // Senza errorHandler l'errore del worker diventa un'eccezione non gestita del main.
-        _rmWorker = await new Promise((resolve, reject) => {
-          Tesseract.createWorker('ita', 1, { cachePath: langDir, cacheMethod: 'readOnly', errorHandler: reject })
-            .then(resolve, reject);
-        });
-      }
-      const merged = {};
-      const seriali = new Set();
-      for (let i = 0; i < percorsi.length; i++) {
-        event.sender.send('merck:ocrProgresso', { i: i + 1, tot: percorsi.length });
-        const pngBuf = await _rmPrepare(percorsi[i]);
-        const { data } = await _rmWorker.recognize(pngBuf);
-        const words = (data.words || []).map(w => ({
-          text: w.text, conf: w.confidence / 100,
-          x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1,
-        }));
-        const engine = { words: () => words, digits: () => null, w: data.width || 1, h: data.height || 1 };
-        const result = await ocrCLX.readScreen(engine);
-        if (result && result.serial) seriali.add(result.serial);
-        if (result && result.fields) {
-          for (const [k, v] of Object.entries(result.fields)) {
-            if (!merged[k] || v.low === false) merged[k] = v;
-          }
-        }
-      }
-      return { ok: true, seriali: [...seriali], fields: Object.fromEntries(Object.entries(merged).map(([k, v]) => [k, v.v])) };
+      const langDir = path.join(__dirname.replace('app.asar', 'app.asar.unpacked'), 'lib');
+      const { vals, seriali } = await rmOcr.analizza(percorsi, langDir,
+        (i, tot) => { if (!event.sender.isDestroyed()) event.sender.send('merck:ocrProgresso', { i, tot }); });
+      const campi = Object.fromEntries(Object.entries(vals).map(([k, f]) => [k, { v: f.v, dubbio: !!f.low, escluso: !!f.excl, perche: f.why || '' }]));
+      return { ok: true, seriali, campi };
     } catch (e) {
       return { ok: false, errore: e.message || String(e) };
     }
