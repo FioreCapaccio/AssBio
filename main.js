@@ -8,6 +8,9 @@ const crypto = require('crypto');
 // diritto di caricare. Usato per l'allowlist di navigazione.
 const APP_URL = require('url').pathToFileURL(path.join(__dirname, 'index.html')).toString();
 
+// OCR engine per la Routine Maintenance Merck (caricato on-demand, vedi rmOcrAnalizza)
+const ocrCLX = require('./lib/ocr.js');
+
 // ============================================================================
 // ARCHIVIO LOCALE SU CARTELLA (dati/ con JSON per tabella + backups/ a rotazione)
 // Il renderer (sandboxato) ci arriva SOLO via IPC con canali stretti: nessun percorso
@@ -1104,6 +1107,141 @@ function registraCanaliMerck() {
     if (res.canceled || !res.filePath) return { ok: false };
     await fsp.writeFile(res.filePath, testo, 'utf8');
     return { ok: true, percorso: res.filePath };
+  });
+
+  // Compilazione automatica del form Routine Maintenance nella finestra Merck.
+  // `valori` è un oggetto {labelMerck: valore, ...}; il JS iniettato cerca i campi
+  // per testo dell'etichetta e li compila, poi riporta quanti ne ha trovati.
+  ipcMain.handle('merck:compilaForm', async (event, valori) => {
+    if (!merckFinestraLogin || merckFinestraLogin.isDestroyed()) {
+      return { ok: false, errore: 'La finestra del portale Merck non è aperta. Aprila e naviga al form prima di compilare.' };
+    }
+    if (!valori || typeof valori !== 'object') return { ok: false, errore: 'Nessun valore da compilare.' };
+    // Lo script gira nel contesto della pagina Merck (Salesforce Lightning).
+    const script = `(function(V){
+      var setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+      var filled=0, missed=[];
+      // Raccogli tutte le radici (documento + shadow DOM)
+      function roots(r,out){out.push(r);r.querySelectorAll('*').forEach(function(e){if(e.shadowRoot)roots(e.shadowRoot,out);});return out;}
+      var R=roots(document,[]);
+      function findInputsByLabel(label){
+        var inputs=[];
+        for(var ri=0;ri<R.length;ri++){
+          var r=R[ri], rows=r.querySelectorAll('tr');
+          for(var i=0;i<rows.length;i++){
+            var cells=rows[i].querySelectorAll('td,th');
+            if(cells.length<3) continue;
+            var txt=(cells[0].textContent||'').trim().replace(/\\s+/g,' ');
+            if(txt.toLowerCase()===label.toLowerCase()){
+              var inps=[];
+              for(var c=1;c<cells.length;c++){
+                var inp=cells[c].querySelector('input:not([type=hidden]),textarea');
+                if(inp && !inp.readOnly && !inp.disabled) inps.push(inp);
+              }
+              if(inps.length) return inps;
+            }
+          }
+        }
+        return inputs;
+      }
+      for(var label in V){
+        var val=V[label], inps=findInputsByLabel(label);
+        if(!inps.length){missed.push(label);continue;}
+        for(var j=0;j<Math.min(inps.length,2);j++){
+          if(inps[j].tagName==='TEXTAREA'){inps[j].value=val;}
+          else{setter.call(inps[j],val);}
+          inps[j].dispatchEvent(new Event('input',{bubbles:true}));
+          inps[j].dispatchEvent(new Event('change',{bubbles:true}));
+          inps[j].dispatchEvent(new FocusEvent('blur',{bubbles:true}));
+        }
+        filled++;
+      }
+      return {filled:filled,total:Object.keys(V).length,missed:missed};
+    })(${JSON.stringify(valori)})`;
+    try {
+      const result = await merckFinestraLogin.webContents.executeJavaScript(script, true);
+      return { ok: true, ...result };
+    } catch (e) {
+      return { ok: false, errore: 'Errore nell\'esecuzione: ' + (e.message || e) };
+    }
+  });
+
+  // Selezione foto per la Routine Maintenance: apre il dialog nativo, ritorna percorsi
+  // e miniature base64 per la preview nel renderer.
+  ipcMain.handle('merck:selezionaFoto', async () => {
+    const res = await dialogAgganciato('showOpenDialog', {
+      title: 'Seleziona le foto del display CLX',
+      filters: [{ name: 'Immagini', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'] }],
+      properties: ['openFile', 'multiSelections'],
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths.length) return { ok: false };
+    const foto = [];
+    for (const p of res.filePaths) {
+      let thumb = '';
+      try {
+        const buf = await fsp.readFile(p);
+        const ext = path.extname(p).toLowerCase().replace('.', '');
+        const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+        thumb = `data:${mime};base64,${buf.toString('base64')}`;
+      } catch (e) { /* miniatura non critica */ }
+      foto.push({ percorso: p, nome: path.basename(p), thumb });
+    }
+    return { ok: true, foto };
+  });
+
+  // OCR sulle foto: preprocessing con Jimp (grayscale + contrast + resize), poi
+  // Tesseract + ocrCLX.readScreen() per estrarre i parametri del display CLX.
+  let _rmWorker = null;
+  async function _rmPrepare(filePath) {
+    const Jimp = require('jimp');
+    const img = await Jimp.read(filePath);
+    const W = 2200;
+    img.resize(W, Jimp.AUTO).greyscale();
+    // Contrast stretch: trova min/max e scala a 0-255
+    let lo = 255, hi = 0;
+    img.scan(0, 0, img.bitmap.width, img.bitmap.height, function (x, y, idx) {
+      const g = this.bitmap.data[idx];
+      if (g < lo) lo = g; if (g > hi) hi = g;
+    });
+    if (hi > lo) {
+      const f = 255 / (hi - lo);
+      img.scan(0, 0, img.bitmap.width, img.bitmap.height, function (x, y, idx) {
+        const v = Math.round((this.bitmap.data[idx] - lo) * f);
+        this.bitmap.data[idx] = this.bitmap.data[idx + 1] = this.bitmap.data[idx + 2] = v;
+      });
+    }
+    return img.getBufferAsync(Jimp.MIME_PNG);
+  }
+
+  ipcMain.handle('merck:analizzaFoto', async (event, percorsi) => {
+    if (!Array.isArray(percorsi) || !percorsi.length) return { ok: false, errore: 'Nessun percorso.' };
+    try {
+      if (!_rmWorker) {
+        const Tesseract = require('tesseract.js');
+        const langDir = path.join(__dirname, 'lib');
+        _rmWorker = await Tesseract.createWorker('ita', 1, { langPath: langDir });
+      }
+      const merged = {};
+      for (let i = 0; i < percorsi.length; i++) {
+        event.sender.send('merck:ocrProgresso', { i: i + 1, tot: percorsi.length });
+        const pngBuf = await _rmPrepare(percorsi[i]);
+        const { data } = await _rmWorker.recognize(pngBuf);
+        const words = (data.words || []).map(w => ({
+          text: w.text, conf: w.confidence / 100,
+          x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1,
+        }));
+        const engine = { words: () => words, digits: () => null, w: data.width || 1, h: data.height || 1 };
+        const result = await ocrCLX.readScreen(engine);
+        if (result && result.fields) {
+          for (const [k, v] of Object.entries(result.fields)) {
+            if (!merged[k] || v.low === false) merged[k] = v;
+          }
+        }
+      }
+      return { ok: true, fields: Object.fromEntries(Object.entries(merged).map(([k, v]) => [k, v.v])) };
+    } catch (e) {
+      return { ok: false, errore: e.message || String(e) };
+    }
   });
 }
 

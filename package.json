@@ -1,7 +1,7 @@
 {
   "name": "assbio-ivd",
   "productName": "Assistenza Tecnica IVD",
-  "version": "2.10.68",
+  "version": "2.10.69",
   "description": "Gestionale per assistenza tecnica IVD: clienti, interventi, appuntamenti, ricambi, bolle e D.D.T.",
   "main": "main.js",
   "author": "Fioravante Capaccio",
@@ -31,7 +31,11 @@
       "preload.js",
       "index.html",
       "package.json",
-      "build/icon.png"
+      "build/icon.png",
+      "lib/**"
+    ],
+    "asarUnpack": [
+      "lib/**"
     ],
     "directories": {
       "output": "dist_electron"
@@ -39,14 +43,36 @@
     "mac": {
       "category": "public.app-category.business",
       "target": [
-        { "target": "dmg", "arch": ["x64", "arm64"] },
-        { "target": "zip", "arch": ["x64", "arm64"] }
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
       ]
     },
     "win": {
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
     "nsis": {
@@ -60,5 +86,9 @@
       "repo": "AssBio",
       "releaseType": "draft"
     }
+  },
+  "dependencies": {
+    "jimp": "^0.22.12",
+    "tesseract.js": "^5.1.1"
   }
 }

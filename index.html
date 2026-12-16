@@ -943,6 +943,7 @@
   <button data-section="interventi" onclick="showSection('interventi')">🔧 Interventi</button>
   <button data-section="ricambi" onclick="showSection('ricambi')">📦 Ricambi</button>
   <button data-section="fornitori" onclick="showSection('fornitori')">🏭 Fornitori</button>
+  <button data-section="merckrm" onclick="showSection('merckrm')">📋 RM Merck</button>
   <div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
     <button id="btnMerckNav" class="btn-sync-nav" onclick="merckMostraFinestra()" title="Mostra la finestra del portale Merck" style="display:none;">🌐 Merck</button>
     <button id="navSyncBtn" class="btn-sync-nav" onclick="gestisciSyncNav()" title="Sincronizzazione Cloud">☁️ Cloud</button>
@@ -2004,6 +2005,36 @@
       </div>
     </div>
   </div>
+
+  <!-- ===== ROUTINE MAINTENANCE MERCK ===== -->
+  <div id="section-merckrm" class="section">
+    <div class="page-header">
+      <div>
+        <h2>Routine Maintenance Merck</h2>
+        <p>Carica le foto del display CLX, estrai i parametri con OCR e compila automaticamente il form sul portale Merck.</p>
+      </div>
+    </div>
+    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
+      <button class="btn btn-primary" onclick="rmSelezionaFoto()">📷 Seleziona foto</button>
+      <button class="btn btn-primary" onclick="rmAnalizza()" id="rmBtnAnalizza" disabled>🔍 Analizza</button>
+      <span id="rmStatoFoto" style="color:var(--text-muted); font-size:.85rem;"></span>
+      <span id="rmProgresso" style="color:var(--text-muted); font-size:.85rem;"></span>
+    </div>
+    <div id="rmMiniature" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;"></div>
+    <div id="rmRisultati" style="display:none;">
+      <div class="table-wrap" style="margin-bottom:16px;">
+        <table class="data-table" style="max-width:700px;">
+          <thead><tr><th style="width:50%">Parametro Merck</th><th style="width:30%">Valore</th><th style="width:20%">Unità</th></tr></thead>
+          <tbody id="rmTabella"></tbody>
+        </table>
+      </div>
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <button class="btn btn-ghost" onclick="merckMostraFinestra()">🌐 Apri portale Merck</button>
+        <button class="btn btn-primary" onclick="rmCompila()">📋 Compila form Merck</button>
+      </div>
+    </div>
+  </div>
+
 </main>
 
 <!-- ============================= MODALI ============================= -->
@@ -3907,7 +3938,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.68 • 5 dic 2026';
+const APP_VERSION = '2.10.69 • 16 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -11249,6 +11280,117 @@ function merckCreaClienteDaAppuntamento(appId) {
   if (editAppuntamentoId === appId && document.getElementById('modalAppuntamento')?.classList.contains('open')) {
     openAppuntamentoModal(appId);
   }
+}
+
+// ======================== ROUTINE MAINTENANCE MERCK (OCR + auto-fill) ========================
+
+const RM_MAP = [
+  { sez: 'Analisi acqua ingresso', campi: [
+    { label: 'Temperatura alimentazione', ocr: 'cfTemp', u: '°C' },
+    { label: 'Pressione alimentazione', ocr: 'feedP', u: 'bar' },
+  ]},
+  { sez: 'Diagnosi osmosi inversa', campi: [
+    { label: 'Pressione pompa', ocr: 'pinP', u: 'bar' },
+    { label: 'Conducibilità alimentazione RO', ocr: 'cfCond', u: 'µS/cm' },
+    { label: 'Pressione membrana RO', ocr: 'roP', u: 'bar' },
+    { label: 'Temperatura permeato', ocr: 'permTemp', u: '°C' },
+    { label: 'Conducibilità permeato', ocr: 'permCond', u: 'µS/cm' },
+    { label: 'Portata Scarico RO', ocr: 'drainQ', u: 'L/h' },
+    { label: 'Portata permeato RO', ocr: 'permQ', u: 'L/h' },
+    { label: 'Permeabilità RO', ocr: 'permK', u: '' },
+    { label: 'Portata pompa RO', ocr: 'pumpQ', u: 'L/h' },
+    { label: 'Percentuale reiezione RO', ocr: 'rej', u: '%' },
+    { label: 'Recupero RO', ocr: 'recRO', u: '%' },
+    { label: 'Corrente pompa RO', ocr: 'pumpI', u: 'mA', molt: 1000 },
+  ]},
+  { sez: 'Diagnosi elettrodeionizzazione', campi: [
+    { label: 'Temperatura prodotto Elix', ocr: 'ediTemp', u: '°C' },
+    { label: 'Portata prodotto Elix', ocr: 'ediProd', u: 'L/h' },
+    { label: 'Voltaggio EDI canale 1', ocr: 'ch1V', u: 'V' },
+    { label: 'Voltaggio EDI canale 2', ocr: 'ch2V', u: 'V' },
+    { label: 'Voltaggio EDI canale 3', ocr: 'ch3V', u: 'V' },
+    { label: 'Differenza EDI', ocr: 'ediDP', u: 'bar' },
+    { label: 'Corrente EDI canale 1', ocr: 'ch1I', u: 'A' },
+    { label: 'Corrente EDI canale 2', ocr: 'ch2I', u: 'A' },
+    { label: 'Corrente EDI canale 3', ocr: 'ch3I', u: 'A' },
+  ]},
+  { sez: 'Prestazioni e qualità punto d\'uso', campi: [
+    { label: 'Resistività prodotto Elix', ocr: 'ediRes', u: 'MΩ·cm' },
+    { label: 'Resistività distribuzione', ocr: 'distRes', u: 'MΩ·cm' },
+    { label: 'Temperatura distribuzione', ocr: 'distTemp', u: '°C' },
+    { label: 'Pressione Distribuzione', ocr: 'distP', u: 'bar' },
+  ]},
+];
+
+let _rmPercorsi = [];
+
+async function rmSelezionaFoto() {
+  if (!window.merckPortal) { mostraToast('Disponibile solo nell\'app desktop.', 'warning'); return; }
+  const res = await window.merckPortal.selezionaFoto();
+  if (!res || !res.ok) return;
+  _rmPercorsi = res.foto.map(f => f.percorso);
+  document.getElementById('rmStatoFoto').textContent = `${res.foto.length} foto selezionate`;
+  document.getElementById('rmBtnAnalizza').disabled = false;
+  const cont = document.getElementById('rmMiniature');
+  cont.innerHTML = '';
+  res.foto.forEach(f => {
+    const im = document.createElement('img');
+    im.src = f.thumb; im.style.cssText = 'height:60px; border-radius:6px; border:1px solid var(--border);';
+    im.title = f.nome;
+    cont.appendChild(im);
+  });
+  document.getElementById('rmRisultati').style.display = 'none';
+}
+
+async function rmAnalizza() {
+  if (!_rmPercorsi.length) return;
+  const prog = document.getElementById('rmProgresso');
+  const btn = document.getElementById('rmBtnAnalizza');
+  btn.disabled = true;
+  prog.textContent = 'OCR in corso...';
+  if (window.merckPortal.onOcrProgresso) {
+    window.merckPortal.onOcrProgresso(p => { prog.textContent = `OCR foto ${p.i}/${p.tot}...`; });
+  }
+  const res = await window.merckPortal.analizzaFoto(_rmPercorsi).catch(e => ({ ok: false, errore: e.message || String(e) }));
+  btn.disabled = false;
+  if (!res.ok) { prog.textContent = ''; mostraToast('Errore OCR: ' + (res.errore || 'sconosciuto'), 'danger'); return; }
+  prog.textContent = '';
+  _rmRenderTabella(res.fields);
+}
+
+function _rmRenderTabella(ocr) {
+  const tbody = document.getElementById('rmTabella');
+  let html = '';
+  let trovati = 0, totali = 0;
+  for (const sez of RM_MAP) {
+    html += `<tr><td colspan="3" style="font-weight:600; background:var(--accent-light); color:var(--accent); padding:6px 10px;">${escHtml(sez.sez)}</td></tr>`;
+    for (const c of sez.campi) {
+      totali++;
+      let val = '';
+      if (ocr[c.ocr] !== undefined) {
+        val = ocr[c.ocr];
+        if (c.molt) val = +(val * c.molt).toFixed(1);
+        trovati++;
+      }
+      html += `<tr><td>${escHtml(c.label)}</td><td><input type="text" class="rm-val" data-label="${escRaw(c.label)}" value="${escRaw(String(val))}" style="width:100%; padding:4px 6px; border:1px solid var(--border); border-radius:4px; font-family:inherit;"></td><td style="color:var(--text-muted); font-size:.85rem;">${escHtml(c.u)}</td></tr>`;
+    }
+  }
+  tbody.innerHTML = html;
+  document.getElementById('rmRisultati').style.display = '';
+  mostraToast(`OCR completato: ${trovati}/${totali} parametri riconosciuti`, trovati > 0 ? 'success' : 'warning');
+}
+
+async function rmCompila() {
+  if (!window.merckPortal) { mostraToast('Disponibile solo nell\'app desktop.', 'warning'); return; }
+  const inputs = document.querySelectorAll('#rmTabella .rm-val');
+  const valori = {};
+  inputs.forEach(inp => { const v = inp.value.trim(); if (v) valori[inp.dataset.label] = v; });
+  if (!Object.keys(valori).length) { mostraToast('Nessun valore da compilare.', 'warning'); return; }
+  const res = await window.merckPortal.compilaForm(valori).catch(e => ({ ok: false, errore: e.message || String(e) }));
+  if (!res.ok) { mostraToast('Errore: ' + (res.errore || 'sconosciuto'), 'danger'); return; }
+  let msg = `Compilati ${res.filled}/${res.total} campi.`;
+  if (res.missed && res.missed.length) msg += ` Non trovati: ${res.missed.join(', ')}`;
+  mostraToast(msg, res.missed && res.missed.length ? 'warning' : 'success');
 }
 
 // ======================== CALENDARIO APPUNTAMENTI ========================
