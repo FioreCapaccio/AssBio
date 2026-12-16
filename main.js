@@ -1218,8 +1218,13 @@ function registraCanaliMerck() {
     try {
       if (!_rmWorker) {
         const Tesseract = require('tesseract.js');
-        const langDir = path.join(__dirname, 'lib');
-        _rmWorker = await Tesseract.createWorker('ita', 1, { langPath: langDir });
+        const langDir = path.join(__dirname.replace('app.asar', 'app.asar.unpacked'), 'lib');
+        // In Electron tesseract.js tratta i percorsi locali come URL e fallisce: la lingua va letta come "cache".
+        // Senza errorHandler l'errore del worker diventa un'eccezione non gestita del main.
+        _rmWorker = await new Promise((resolve, reject) => {
+          Tesseract.createWorker('ita', 1, { cachePath: langDir, cacheMethod: 'readOnly', errorHandler: reject })
+            .then(resolve, reject);
+        });
       }
       const merged = {};
       for (let i = 0; i < percorsi.length; i++) {
