@@ -1128,7 +1128,7 @@ function registraCanaliMerck() {
   ipcMain.handle('merck:selezionaFoto', async () => {
     const res = await dialogAgganciato('showOpenDialog', {
       title: 'Seleziona le foto del display CLX',
-      filters: [{ name: 'Immagini', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'] }],
+      filters: [{ name: 'Immagini', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'heic', 'heif'] }],
       properties: ['openFile', 'multiSelections'],
     });
     if (res.canceled || !res.filePaths || !res.filePaths.length) return { ok: false };
@@ -1136,10 +1136,14 @@ function registraCanaliMerck() {
     for (const p of res.filePaths) {
       let thumb = '';
       try {
-        const buf = await fsp.readFile(p);
-        const ext = path.extname(p).toLowerCase().replace('.', '');
-        const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
-        thumb = `data:${mime};base64,${buf.toString('base64')}`;
+        if (/\.(heic|heif)$/i.test(p)) {
+          // Chromium non mostra l'HEIC: miniatura convertita
+          const img = await _rmLeggi(p);
+          thumb = await img.resize(require('jimp').AUTO, 120).getBase64Async('image/jpeg');
+        } else {
+          const mime = /\.png$/i.test(p) ? 'image/png' : 'image/jpeg';
+          thumb = `data:${mime};base64,${(await fsp.readFile(p)).toString('base64')}`;
+        }
       } catch (e) { /* miniatura non critica */ }
       foto.push({ percorso: p, nome: path.basename(p), thumb });
     }
@@ -1149,9 +1153,16 @@ function registraCanaliMerck() {
   // OCR sulle foto: preprocessing con Jimp (grayscale + contrast + resize), poi
   // Tesseract + ocrCLX.readScreen() per estrarre i parametri del display CLX.
   let _rmWorker = null;
+  // Le foto iPhone (HEIC/HEIF) non sono lette da Jimp: si decodificano prima in pixel grezzi.
+  async function _rmLeggi(filePath) {
+    const Jimp = require('jimp');
+    if (!/\.(heic|heif)$/i.test(filePath)) return Jimp.read(filePath);
+    const { width, height, data } = await require('heic-decode')({ buffer: await fsp.readFile(filePath) });
+    return new Jimp({ data: Buffer.from(data.buffer, data.byteOffset, data.byteLength), width, height });
+  }
   async function _rmPrepare(filePath) {
     const Jimp = require('jimp');
-    const img = await Jimp.read(filePath);
+    const img = await _rmLeggi(filePath);
     const W = 2200;
     img.resize(W, Jimp.AUTO).greyscale();
     // Contrast stretch: trova min/max e scala a 0-255

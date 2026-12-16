@@ -1,7 +1,7 @@
 {
   "name": "assbio-ivd",
   "productName": "Assistenza Tecnica IVD",
-  "version": "2.10.71",
+  "version": "2.10.72",
   "description": "Gestionale per assistenza tecnica IVD: clienti, interventi, appuntamenti, ricambi, bolle e D.D.T.",
   "main": "main.js",
   "author": "Fioravante Capaccio",
@@ -88,6 +88,7 @@
     }
   },
   "dependencies": {
+    "heic-decode": "^2.1.0",
     "jimp": "^0.22.12",
     "tesseract.js": "^5.1.1"
   }
