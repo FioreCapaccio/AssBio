@@ -34,10 +34,9 @@ contextBridge.exposeInMainWorld('ivdAccessi', {
   leggiSupabase: () => ipcRenderer.invoke('credenziali:supabase'),
 });
 
-// Pagina "Acqua CLX": apre la macchina in rete locale e riceve la configurazione scaricata.
+// Pagina "Acqua CLX": apre la macchina in rete locale e riceve i file scaricati.
 contextBridge.exposeInMainWorld('clxAcqua', {
   apri: (ip) => ipcRenderer.invoke('acqua:apri', ip),
-  caricaFile: () => ipcRenderer.invoke('acqua:caricaFile'),
   onConfig: (cb) => ipcRenderer.on('acqua:config', (event, esito) => cb(esito)),
 });
 

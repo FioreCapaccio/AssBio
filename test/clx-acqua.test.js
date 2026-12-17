@@ -3,6 +3,7 @@ const assert = require('assert');
 const http = require('http');
 const { app, BrowserWindow } = require('electron');
 const clx = require('../lib/clx-acqua.js');
+const dati = require('../lib/clx-dati.js');
 
 const p = (id, v) => `<Parameter Id="${id}">\n  <Value>${v}</Value>\n</Parameter>`;
 const XML = `<?xml version="1.0"?><Export><Header><Document_Information><Creation_Date>2026-01-02T10:00:00+01:00</Creation_Date></Document_Information>
@@ -12,10 +13,20 @@ ${p('TAP_WATER_CONDUCTIVITY_MAX_SETPOINT', 400)}${p('TAP_WATER_TEMPERATURE_MAX_S
 
 app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
-  const r = clx.leggiConfig(XML);
+  const r = dati.leggiFile(XML);
   assert.deepStrictEqual(r.valori, { durezza: 200, alcalinita: 180, co2: 5, conducibilita: 400, temperatura: 20 });
-  assert.deepStrictEqual([r.seriale, r.modello, r.data], ['F1AA00000A', 'Milli-Q CLX 7080', '2026-01-02']);
-  assert.strictEqual(clx.leggiConfig('<Export/>').ok, false);
+  assert.deepStrictEqual([r.tipo, r.seriale, r.modello, r.data], ['config', 'F1AA00000A', 'Milli-Q CLX 7080', '2026-01-02']);
+  assert.strictEqual(dati.leggiFile('<Export/>').ok, false);
+
+  const riga = (data, nome, media) => `<Measurement Id="1" Date="${data}" Name="${nome}" Sample_Count="2"><Values Unit="x"><Minimum>1</Minimum><Average>${media}</Average><Maximum>9</Maximum></Values></Measurement>`;
+  const MIS = `<Export Type="DailyMeasurements"><System_Information><Name>CLX</Name><Serial_Number>F1AA00000A</Serial_Number></System_Information>
+    ${riga('2026-01-01', 'Conduttività TC alimentazione acqua di rete', 300)}${riga('2026-01-03', 'Conduttività TC alimentazione acqua di rete', 347)}
+    ${riga('2999-01-01', 'Conduttività TC alimentazione acqua di rete', 999)}${riga('2026-01-03', 'Conduttività NTC alimentazione acqua di rete', 223)}
+    ${riga('2026-01-03', 'Temperatura alimentazione RO', 14.5)}${riga('2026-01-03', 'Recupero RO', 45)}</Export>`;
+  const m = dati.leggiFile(MIS);
+  assert.deepStrictEqual([m.tipo, m.valori, m.fonte, m.data], ['misure', { conducibilita: 347, temperatura: 14.5, recupero: 45 }, 'acqua di rete', '2026-01-03']);
+  const inglese = dati.leggiFile(`<Export Type="DailyMeasurements">${riga('2026-01-01', 'RO feed TC Conductivity', 500)}</Export>`);
+  assert.deepStrictEqual([inglese.valori.conducibilita, inglese.fonte], [500, 'alimentazione RO']);
   assert.strictEqual(clx.ipLocale('http://192.168.1.69/x'), '192.168.1.69');
   for (const no of ['8.8.8.8', 'example.com', '192.168.1.999', '', '172.32.0.1']) assert.strictEqual(clx.ipLocale(no), null, no);
 

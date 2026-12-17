@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Water Chemical Parameters — LSI Calculator</title>
+<style>
+  :root{
+    --ink:#10202b;
+    --panel-2:#123244;
+    --line:#1e4256;
+    --paper:#eef3f1;
+    --paper-2:#dfe8e4;
+    --accent:#1f8a86;
+    --ok:#2f8f5b; --ok-bg:#e5f3ea;
+    --err:#b3402f; --err-bg:#fbe9e5;
+    --warn:#b3792f; --warn-bg:#faf0e0;
+    --mono:'IBM Plex Mono','SFMono-Regular',Consolas,monospace;
+    --sans:'IBM Plex Sans','Segoe UI',Arial,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:24px; font-family:var(--sans); color:var(--ink);
+    background:var(--paper);
+    background-image:linear-gradient(var(--paper-2) 1px,transparent 1px),linear-gradient(90deg,var(--paper-2) 1px,transparent 1px);
+    background-size:28px 28px; min-height:100vh;
+  }
+  .app{max-width:1000px;margin:0 auto;}
+  .masthead{
+    background:linear-gradient(135deg,var(--ink),var(--panel-2)); border-radius:10px;
+    padding:20px 24px; color:#dff0ee; box-shadow:0 8px 24px rgba(15,37,50,.18);
+  }
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#7fd9cf;margin-bottom:6px;}
+  h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-0.01em;}
+  .sub{font-size:12.5px;color:#a9c3c8;margin-top:4px;font-family:var(--mono);}
+
+  .tabs{display:flex;gap:8px;margin:20px 0 0;}
+  .tab{flex:1;text-align:center;padding:12px 10px;border-radius:8px 8px 0 0;background:var(--paper-2);
+    color:#4a5a5f;font-weight:600;cursor:pointer;border:1px solid var(--paper-2);border-bottom:none;font-size:14px;}
+  .tab.active{background:#fff;color:var(--ink);box-shadow:0 -3px 0 var(--accent) inset;}
+  .card{background:#fff;border:1px solid #d7e0dc;border-radius:0 8px 8px 8px;padding:22px;box-shadow:0 1px 3px rgba(20,40,45,.05);}
+
+  .section-title{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.12em;
+    color:var(--accent);border-bottom:2px solid var(--paper-2);padding-bottom:6px;margin:22px 0 14px;}
+  .section-title:first-child{margin-top:2px;}
+
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:22px;}
+  @media (max-width:800px){ .grid3{grid-template-columns:1fr;} }
+
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:12.5px;font-weight:600;color:#455559;margin-bottom:4px;}
+  .field .helper-btn{font-family:var(--mono);font-size:10.5px;color:var(--accent);cursor:pointer;margin-left:8px;text-decoration:underline;}
+  .field .helper-btn.helper-below{display:block;margin-left:0;margin-top:5px;}
+  .field-row{display:flex;align-items:center;gap:8px;}
+  input[type=number], input[type=text]{
+    font-family:var(--mono);font-size:14px;padding:8px 10px;border-radius:6px;border:1.5px solid var(--line);
+    width:100%;color:var(--ink);
+  }
+  input.warn{ border-color:var(--warn); background:var(--warn-bg); }
+  input:disabled{ background:#f4f6f5; border-color:#dfe5e3; color:#455559; cursor:not-allowed; }
+  input.warn:disabled{ border-color:var(--warn); background:var(--warn-bg); color:#7a5210; }
+  .unit-tag{font-family:var(--mono);font-size:11.5px;color:#8a9598;white-space:nowrap;}
+
+  .warnbox{margin-top:10px;padding:10px 14px;border-radius:7px;background:var(--warn-bg);border:1px solid #e6c48a;
+    color:#7a5210;font-size:12.5px;font-family:var(--mono);}
+  .warnbox.err{background:var(--err-bg);border-color:#edb9ac;color:#8f2e20;}
+  .warnbox div{margin:2px 0;}
+
+  table.results{width:100%;border-collapse:collapse;font-size:13.5px;}
+  table.results th{text-align:left;font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;
+    color:#7c8b8f;padding:4px 8px;font-weight:600;}
+  table.results td{padding:7px 8px;border-bottom:1px solid #eef1f0;}
+  table.results td.val{font-family:var(--mono);text-align:right;font-weight:600;}
+  table.results td.unit{font-family:var(--mono);color:#8a9598;font-size:12px;}
+
+  .lsi-banner{margin-top:8px;padding:14px 16px;border-radius:8px;font-size:14px;font-weight:600;display:flex;
+    align-items:center;justify-content:space-between;}
+  .lsi-banner.ok{background:var(--ok-bg);color:#1d6b45;border:1px solid #b7e0c4;}
+  .lsi-banner.err{background:var(--err-bg);color:#8f2e20;border:1px solid #edb9ac;}
+  .lsi-banner .lsival{font-family:var(--mono);font-size:18px;}
+
+  /* At a Glance table */
+  table.glance{ border-collapse:collapse; width:100%; font-family:var(--mono); font-size:12px; }
+  table.glance th, table.glance td{ border:1px solid #dfe6e3; padding:6px 8px; text-align:center; }
+  table.glance th{ background:var(--paper-2); font-weight:600; }
+  table.glance td.rowhead{ background:var(--paper-2); font-weight:600; text-align:left; }
+  table.glance td.ok{ background:var(--ok-bg); color:#1d6b45; }
+  table.glance td.err{ background:var(--err-bg); color:#8f2e20; font-weight:700; }
+
+  .foot-note{font-family:var(--mono);font-size:10.5px;color:#9aa6a9;margin-top:18px;text-align:center;}
+
+  /* footer credit */
+  .footer-credit{
+    font-family:var(--mono);
+    font-size:11px;
+    color:#9aa6a9;
+    text-align:center;
+    margin-top:22px;
+    padding-top:12px;
+    border-top:1px solid #dfe6e3;
+  }
+  @media print{
+    .footer-credit{ display:none; }
+  }
+
+  .btn-export{
+    font-family:var(--mono); font-size:12.5px; background:var(--accent); color:#fff; border:none;
+    padding:9px 16px; border-radius:6px; cursor:pointer; letter-spacing:.03em; display:flex; align-items:center; gap:6px;
+  }
+  .btn-export:hover{ filter:brightness(1.08); }
+  .masthead-actions{ display:flex; gap:10px; align-items:flex-start; }
+
+  /* ---- printable report (hidden on screen, shown only when printing) ---- */
+  #printReport{ display:none; }
+  @media print{
+    body > .app > .masthead,
+    body > .app > .tabs,
+    body > .app > #calcCard,
+    body > .app > #glanceCard,
+    body > .app > .foot-note,
+    .modal-overlay{ display:none !important; }
+    body{ background:#fff; padding:0; }
+    #printReport{ display:block; }
+  }
+  #printReport{
+    font-family: var(--sans); color:#10202b; padding:10mm;
+  }
+  #printReport h2{ font-size:18px; margin:0 0 2px; }
+  #printReport .rep-sub{ font-family:var(--mono); font-size:11px; color:#666; margin-bottom:14px; }
+  #printReport table{ width:100%; border-collapse:collapse; margin-bottom:16px; font-size:12px; }
+  #printReport th{ text-align:left; font-family:var(--mono); font-size:10px; text-transform:uppercase; letter-spacing:.05em; color:#555; padding:4px 6px; border-bottom:1.5px solid #333; }
+  #printReport td{ padding:5px 6px; border-bottom:1px solid #ddd; }
+  #printReport td.val{ font-family:var(--mono); text-align:right; font-weight:600; }
+  #printReport .rep-section{ font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.08em; margin:16px 0 6px; border-bottom:2px solid #333; padding-bottom:3px; }
+  #printReport .rep-lsi{ display:flex; justify-content:space-between; padding:8px 10px; border-radius:5px; margin-bottom:8px; font-weight:700; font-size:13px; }
+  #printReport .rep-lsi.ok{ background:#e5f3ea; }
+  #printReport .rep-lsi.err{ background:#fbe9e5; }
+  #printReport .rep-warn{ font-family:var(--mono); font-size:11px; color:#8f2e20; margin:3px 0; }
+  #printReport .rep-foot{ font-family:var(--mono); font-size:9.5px; color:#888; margin-top:20px; border-top:1px solid #ccc; padding-top:8px; }
+
+  /* modal */
+  .modal-overlay{ position:fixed; inset:0; background:rgba(10,25,32,.55); display:none; align-items:center; justify-content:center; z-index:50;}
+  .modal-overlay.open{ display:flex; }
+  .modal{ background:#fff; border-radius:10px; padding:22px 24px; width:340px; box-shadow:0 20px 50px rgba(0,0,0,.3); }
+  .modal h3{ margin:0 0 4px; font-size:15px; }
+  .modal p.desc{ font-size:12px; color:#63737a; margin:0 0 14px; }
+  .modal .field{ margin-bottom:10px; }
+  .modal-btns{ display:flex; gap:8px; margin-top:16px; }
+  .modal-btns button{ flex:1; padding:9px; border-radius:6px; border:1.5px solid var(--line); background:#fff;
+    font-family:var(--sans); font-size:13px; font-weight:600; cursor:pointer; }
+  .modal-btns button.primary{ background:var(--accent); border-color:var(--accent); color:#fff; }
+  .modal-btns button.ghost{ color:#7c8b8f; border-color:#dfe6e3; }
+  .modal-result{ font-family:var(--mono); font-size:13px; margin-top:6px; color:var(--accent); min-height:18px; }
+  .close-x{ position:absolute; top:14px; right:16px; cursor:pointer; color:#9aa6a9; font-size:14px; }
+  .modal{ position:relative; }
+
+  .tool-launchers{ display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+  .tool-launchers button{ font-family:var(--mono); font-size:11.5px; padding:8px 12px; border-radius:6px;
+    border:1.5px solid var(--line); background:#fff; cursor:pointer; color:var(--ink); }
+  .tool-launchers button:hover{ background:var(--paper-2); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="masthead">
+    <div class="eyebrow">Millipore · RO / Elix sizing aid</div>
+    <h1>Water Chemical Parameters — LSI Calculator</h1>
+    
+  </div>
+  <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+    <button class="btn-export" onclick="exportPDF()">⬇ Export to PDF</button>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" id="tabCalc" onclick="setTab('calc')">Calculation</div>
+    <div class="tab" id="tabGlance" onclick="setTab('glance')">At a Glance</div>
+  </div>
+
+  <div class="card" id="calcCard">
+    <div class="section-title">Feed water parameters</div>
+    <div class="grid3">
+      <div class="field">
+        <label>Conductivity <span class="unit-tag">µS/cm</span></label>
+        <input type="number" id="in_cond" value="1000" oninput="recalc()">
+      </div>
+      <div class="field">
+        <label>Total Hardness <span class="unit-tag">ppm as CaCO3</span></label>
+        <input type="number" id="in_th" value="280" oninput="recalc()">
+        <span class="helper-btn helper-below" onclick="openModal('th')">estimate Ca from TH →</span>
+      </div>
+      <div class="field">
+        <label>Calcium Hardness <span class="unit-tag">ppm as CaCO3</span></label>
+        <input type="number" id="in_ca" value="208" oninput="recalc()">
+      </div>
+      <div class="field">
+        <label>Alkalinity <span class="unit-tag">ppm as CaCO3</span></label>
+        <input type="number" id="in_alk" value="213" oninput="recalc()">
+      </div>
+      <div class="field">
+        <label>pH</label>
+        <input type="number" id="in_ph" value="7.3" step="0.01" oninput="recalc()">
+      </div>
+      <div class="field">
+        <label>CO2 <span class="unit-tag">ppm · calculated from Alkalinity + pH</span></label>
+        <input type="number" id="in_co2" value="21.3" disabled>
+      </div>
+      <div class="field">
+        <label>Temperature <span class="unit-tag">°C</span></label>
+        <input type="number" id="in_temp" value="30" oninput="recalc()">
+      </div>
+    </div>
+
+    <div class="section-title">System condition (RO drain)</div>
+    <div class="grid3">
+      <div class="field">
+        <label>RO stage recovery <span class="unit-tag">fraction, e.g. 0.5 = 50%</span></label>
+        <input type="number" id="in_rec" value="0.5" step="0.01" oninput="recalc()">
+      </div>
+      <div class="field">
+        <label>Drain LSI criteria (warn above)</label>
+        <input type="number" id="in_lsicrit" value="1" step="0.1" oninput="recalc()">
+      </div>
+    </div>
+
+    <div id="warnBox"></div>
+
+    <div class="section-title">RO drain parameters</div>
+    <table class="results">
+      <tr><th>Parameter</th><th style="text-align:right">Value</th><th>Unit</th></tr>
+      <tr><td>Conductivity</td><td class="val" id="out_dcond">–</td><td class="unit">µS/cm</td></tr>
+      <tr><td>Total Hardness</td><td class="val" id="out_dth">–</td><td class="unit">ppm as CaCO3</td></tr>
+      <tr><td>Calcium Hardness</td><td class="val" id="out_dca">–</td><td class="unit">ppm as CaCO3</td></tr>
+      <tr><td>Alkalinity</td><td class="val" id="out_dalk">–</td><td class="unit">ppm as CaCO3</td></tr>
+      <tr><td>pH</td><td class="val" id="out_dph">–</td><td class="unit"></td></tr>
+    </table>
+
+    <div class="section-title">RO permeate parameters</div>
+    <table class="results">
+      <tr><th>Parameter</th><th style="text-align:right">Value</th><th>Unit</th></tr>
+      <tr><td>Conductivity</td><td class="val" id="out_pcond">–</td><td class="unit">µS/cm</td></tr>
+      <tr><td>Total Hardness</td><td class="val" id="out_pth">–</td><td class="unit">ppm as CaCO3</td></tr>
+      <tr><td>Calcium Hardness</td><td class="val" id="out_pca">–</td><td class="unit">ppm as CaCO3</td></tr>
+      <tr><td>CO2</td><td class="val" id="out_pco2">–</td><td class="unit">ppm</td></tr>
+      <tr><td>FCE</td><td class="val" id="out_pfce">–</td><td class="unit">µS/cm</td></tr>
+    </table>
+
+    <div class="section-title">Saturation index</div>
+    <div class="lsi-banner ok" id="feedLsiBanner">
+      <span>Feed LSI</span><span class="lsival" id="out_feedlsi">–</span>
+    </div>
+    <div class="lsi-banner ok" id="drainLsiBanner" style="margin-top:8px;">
+      <span>RO drain LSI</span><span class="lsival" id="out_drainlsi">–</span>
+    </div>
+    <div class="foot-note" style="margin-top:10px;">LSI value should be &lt; 1 when Progard contains polyphosphate antiscalant</div>
+  </div>
+
+  <div class="card" id="glanceCard" style="display:none;">
+    <div class="section-title">Drain LSI — temperature × RO stage recovery</div>
+    <p style="font-size:12.5px;color:#63737a;margin-top:-6px;">Uses the current feed Conductivity, Alkalinity, Calcium Hardness and CO2 from the Calculation tab; Ksp/Ka recalculated at each column temperature.</p>
+    <div id="glanceTableWrap" style="overflow-x:auto;"></div>
+  </div>
+
+  <!-- footer credit -->
+  <div class="footer-credit">2026 Fioravante Capaccio</div>
+
+  <!-- printable report, populated by exportPDF(), only visible in print/PDF output -->
+  <div id="printReport">
+    <h2>Water Chemical Parameters — LSI Calculation Report</h2>
+    <div class="rep-sub" id="rep_timestamp"></div>
+
+    <div class="rep-section">Feed water parameters</div>
+    <table>
+      <tr><th>Parameter</th><th style="text-align:right">Value</th><th>Unit</th></tr>
+      <tr><td>Conductivity</td><td class="val" id="rep_cond"></td><td>µS/cm</td></tr>
+      <tr><td>Total Hardness</td><td class="val" id="rep_th"></td><td>ppm as CaCO3</td></tr>
+      <tr><td>Calcium Hardness</td><td class="val" id="rep_ca"></td><td>ppm as CaCO3</td></tr>
+      <tr><td>Alkalinity</td><td class="val" id="rep_alk"></td><td>ppm as CaCO3</td></tr>
+      <tr><td>pH</td><td class="val" id="rep_ph"></td><td></td></tr>
+      <tr><td>CO2</td><td class="val" id="rep_co2"></td><td>ppm</td></tr>
+      <tr><td>Temperature</td><td class="val" id="rep_temp"></td><td>°C</td></tr>
+      <tr><td>RO stage recovery</td><td class="val" id="rep_rec"></td><td>fraction</td></tr>
+      <tr><td>Drain LSI criteria</td><td class="val" id="rep_lsicrit"></td><td></td></tr>
+    </table>
+
+    <div class="rep-section">RO drain parameters</div>
+    <table>
+      <tr><th>Parameter</th><th style="text-align:right">Value</th><th>Unit</th></tr>
+      <tr><td>Conductivity</td><td class="val" id="rep_dcond"></td><td>µS/cm</td></tr>
+      <tr><td>Total Hardness</td><td class="val" id="rep_dth"></td><td>ppm as CaCO3</td></tr>
+      <tr><td>Calcium Hardness</td><td class="val" id="rep_dca"></td><td>ppm as CaCO3</td></tr>
+      <tr><td>Alkalinity</td><td class="val" id="rep_dalk"></td><td>ppm as CaCO3</td></tr>
+      <tr><td>pH</td><td class="val" id="rep_dph"></td><td></td></tr>
+    </table>
+
+    <div class="rep-section">RO permeate parameters</div>
+    <table>
+      <tr><th>Parameter</th><th style="text-align:right">Value</th><th>Unit</th></tr>
+      <tr><td>Conductivity</td><td class="val" id="rep_pcond"></td><td>µS/cm</td></tr>
+      <tr><td>Total Hardness</td><td class="val" id="rep_pth"></td><td>ppm as CaCO3</td></tr>
+      <tr><td>Calcium Hardness</td><td class="val" id="rep_pca"></td><td>ppm as CaCO3</td></tr>
+      <tr><td>CO2</td><td class="val" id="rep_pco2"></td><td>ppm</td></tr>
+      <tr><td>FCE</td><td class="val" id="rep_pfce"></td><td>µS/cm</td></tr>
+    </table>
+
+    <div class="rep-section">Saturation index</div>
+    <div class="rep-lsi ok" id="rep_feedlsi_box"><span>Feed LSI</span><span id="rep_feedlsi"></span></div>
+    <div class="rep-lsi ok" id="rep_drainlsi_box"><span>RO drain LSI</span><span id="rep_drainlsi"></span></div>
+    <div id="rep_warnings"></div>
+
+    <div class="rep-foot">LSI value should be &lt; 1 when Progard contains polyphosphate antiscalant · Generated client-side from Calcolo_parametri_chimici_acqua.xlsm calculation logic</div>
+  </div>
+</div>
+
+<!-- Modal: TH -> Ca estimation -->
+<div class="modal-overlay" id="modal_th">
+  <div class="modal">
+    <span class="close-x" onclick="closeModal('th')">✕</span>
+    <h3>Total Hardness → Calcium Hardness</h3>
+    <p class="desc">Estimate: Ca Hardness = Total Hardness × 0.8</p>
+    <div class="field"><label>Total Hardness (ppm as CaCO3, 1–1000)</label><input type="number" id="m_th_th"></div>
+    <div class="modal-result" id="m_th_result"></div>
+    <div class="modal-btns">
+      <button class="ghost" onclick="clearModal('th')">Clear</button>
+      <button class="primary" onclick="exportModal('th')">Export to sheet</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function ksp(TK){ return Math.pow(10, -171.9065 - 0.077993*TK + 2839.319/TK + 71.595*Math.log10(TK)); }
+function ka(TK){ return Math.pow(10, -107.8871 - 0.03252849*TK + 5151.79/TK + 38.92561*Math.log10(TK) - 563713.9/(TK*TK)); }
+
+function feedLSI(pH, Ka, Cond, CaH, Alk, Ksp){
+  return pH + Math.log10( Ka * Math.pow(10, -0.5*4*Math.sqrt(0.000016*Cond)/(1+Math.sqrt(0.000016*Cond))) * (CaH/100/1000) * (Alk/100/1000) / Ksp );
+}
+function drainLSIcalc(Alk, R, CO2, Ka, Cond, CaH, Ksp){
+  const drainpH = Math.log10(Alk/(1-R)/CO2) + 6.3;
+  return drainpH + Math.log10( Ka * Math.pow(10, -0.5*4*Math.sqrt(0.000016*Cond/(1-R))/(1+Math.sqrt(0.000016*Cond/(1-R)))) * (CaH/100/1000) * (Alk/100/1000) / Math.pow(1-R,2) / Ksp );
+}
+
+function num(id){ return parseFloat(document.getElementById(id).value); }
+function fmt(v, d=3){ return isFinite(v) ? v.toFixed(d) : '–'; }
+
+function recalc(){
+  const C = num('in_cond'), TH = num('in_th'), Ca = num('in_ca'), Alk = num('in_alk'),
+        pH = num('in_ph'), T = num('in_temp'), R = num('in_rec'),
+        lsiCrit = num('in_lsicrit');
+
+  // CO2 is derived, not entered directly: CO2 = 10^(log10(Alk) - pH + 6.3)
+  const CO2 = Math.pow(10, Math.log10(Alk) - pH + 6.3);
+  document.getElementById('in_co2').value = isFinite(CO2) ? (Math.round(CO2*100)/100) : '';
+
+  const warnings = [];
+  const setW = (id, cond) => document.getElementById(id).classList.toggle('warn', cond);
+
+  setW('in_cond', !(C>=1 && C<=3000)); if(!(C>=1&&C<=3000)) warnings.push('Conductivity range 1 – 3000 µS/cm');
+  setW('in_th', !(TH>0 && TH<=1000)); if(!(TH>0&&TH<=1000)) warnings.push('Total Hardness range 1 – 1000 ppm');
+  setW('in_ca', !(Ca>0 && Ca<=1000)); if(!(Ca>0&&Ca<=1000)) warnings.push('Calcium Hardness range 1 – 1000 ppm');
+  setW('in_alk', !(Alk>0 && Alk<=1000)); if(!(Alk>0&&Alk<=1000)) warnings.push('Alkalinity range 1 – 1000 ppm');
+  setW('in_ph', !(pH>=4 && pH<=10)); if(!(pH>=4&&pH<=10)) warnings.push('pH range 4 – 10');
+  setW('in_co2', !(CO2>0 && CO2<=150)); if(!(CO2>0&&CO2<=150)) warnings.push('Resulting CO2 is outside 1 – 150 ppm — adjust Alkalinity or pH (1–30 ppm typical for Elix system)');
+  setW('in_temp', !(T>=1 && T<=40)); if(!(T>=1&&T<=40)) warnings.push('Temperature range 1 – 40 °C');
+  setW('in_rec', !(R>=0.1 && R<=0.75)); if(!(R>=0.1&&R<=0.75)) warnings.push('RO stage recovery range 0.10 – 0.75 (0.45–0.70 typical for Large systems)');
+
+  const TK = T + 273.15;
+  const Ksp = ksp(TK), Ka_ = ka(TK);
+  const fLSI = feedLSI(pH, Ka_, C, Ca, Alk, Ksp);
+
+  const dCond = C*(1-R*(1-0.98))/(1-R);
+  const dTH   = TH*(1-R*(1-0.98))/(1-R);
+  const dCa   = Ca*(1-R*(1-0.98))/(1-R);
+  const dAlk  = Alk*(1-R*(1-0.98))/(1-R);
+  const dpH   = Math.log10(Alk/(1-R)/CO2) + 6.3;
+  const dLSI  = drainLSIcalc(Alk, R, CO2, Ka_, C, Ca, Ksp);
+
+  const pCond = (C+dCond)/2*(1-0.98);
+  const pTH   = (TH+dTH)/2*(1-0.998);
+  const pCa   = (Ca+dCa)/2*(1-0.998);
+  const pCO2  = CO2;
+  const pFCE  = pCond + pCO2*2.79;
+
+  if (dLSI > lsiCrit) warnings.push(`RO drain LSI exceeds criteria (max ${fmt(lsiCrit,1)}) when Progard contains polyphosphate antiscalant`);
+
+  document.getElementById('out_dcond').textContent = fmt(dCond,1);
+  document.getElementById('out_dth').textContent   = fmt(dTH,1);
+  document.getElementById('out_dca').textContent   = fmt(dCa,1);
+  document.getElementById('out_dalk').textContent  = fmt(dAlk,1);
+  document.getElementById('out_dph').textContent   = fmt(dpH,2);
+
+  document.getElementById('out_pcond').textContent = fmt(pCond,1);
+  document.getElementById('out_pth').textContent   = fmt(pTH,3);
+  document.getElementById('out_pca').textContent   = fmt(pCa,3);
+  document.getElementById('out_pco2').textContent  = fmt(pCO2,1);
+  document.getElementById('out_pfce').textContent  = fmt(pFCE,1);
+
+  document.getElementById('out_feedlsi').textContent = fmt(fLSI,2);
+  document.getElementById('out_drainlsi').textContent = fmt(dLSI,2);
+
+  const feedBanner = document.getElementById('feedLsiBanner');
+  feedBanner.className = 'lsi-banner ' + (fLSI>lsiCrit ? 'err' : 'ok');
+  const drainBanner = document.getElementById('drainLsiBanner');
+  drainBanner.className = 'lsi-banner ' + (dLSI>lsiCrit ? 'err' : 'ok');
+
+  const wb = document.getElementById('warnBox');
+  if (warnings.length){
+    wb.innerHTML = `<div class="warnbox ${warnings.some(w=>w.includes('exceeds'))?'err':''}">${warnings.map(w=>`<div>⚠ ${w}</div>`).join('')}</div>`;
+  } else {
+    wb.innerHTML = '';
+  }
+
+  if (document.getElementById('tabGlance').classList.contains('active')) renderGlance();
+}
+
+function renderGlance(){
+  const C = num('in_cond'), Ca = num('in_ca'), Alk = num('in_alk'), CO2 = num('in_co2');
+  const temps = [5,10,15,20,25,30,35,40];
+  const recoveries = [];
+  for (let r=0.10; r<=0.751; r+=0.05) recoveries.push(Math.round(r*100)/100);
+
+  let html = '<table class="glance"><tr><th>Recovery \\ Temp °C</th>';
+  temps.forEach(t=> html += `<th>${t}</th>`);
+  html += '</tr>';
+
+  recoveries.forEach(R=>{
+    html += `<tr><td class="rowhead">${Math.round(R*100)}%</td>`;
+    temps.forEach(t=>{
+      const TK = t+273.15;
+      const Ksp_ = ksp(TK), Ka_ = ka(TK);
+      const lsi = drainLSIcalc(Alk, R, CO2, Ka_, C, Ca, Ksp_);
+      const cls = lsi>1 ? 'err' : 'ok';
+      html += `<td class="${cls}">${fmt(lsi,2)}</td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</table>';
+  document.getElementById('glanceTableWrap').innerHTML = html;
+}
+
+function setTab(t){
+  document.getElementById('tabCalc').classList.toggle('active', t==='calc');
+  document.getElementById('tabGlance').classList.toggle('active', t==='glance');
+  document.getElementById('calcCard').style.display = t==='calc' ? '' : 'none';
+  document.getElementById('glanceCard').style.display = t==='glance' ? '' : 'none';
+  if (t==='glance') renderGlance();
+}
+
+function openModal(name){ document.getElementById('modal_'+name).classList.add('open'); }
+function closeModal(name){ document.getElementById('modal_'+name).classList.remove('open'); }
+function clearModal(name){
+  if (name==='th'){ document.getElementById('m_th_th').value=''; document.getElementById('m_th_result').textContent=''; }
+}
+
+function wireModalLive(){
+  const thCalc = ()=>{
+    const th = parseFloat(document.getElementById('m_th_th').value);
+    const r = document.getElementById('m_th_result');
+    if (!th){ r.textContent=''; return; }
+    if (th<=0||th>1000){ r.textContent='Enter Total Hardness value 1 – 1000 ppm'; return; }
+    const ca = th*0.8;
+    r.textContent = 'Calcium Hardness ≈ ' + (Math.floor(ca*10)/10) + ' ppm as CaCO3';
+  };
+  document.getElementById('m_th_th').addEventListener('input', thCalc);
+}
+wireModalLive();
+
+function exportModal(name){
+  if (name==='th'){
+    const th = parseFloat(document.getElementById('m_th_th').value);
+    if (!(th>0&&th<=1000)){ return; }
+    const ca = Math.floor(th*10)/10;
+    document.getElementById('in_th').value = th;
+    document.getElementById('in_ca').value = ca;
+  }
+  closeModal(name);
+  recalc();
+}
+
+function exportPDF(){
+  // re-run the same calculation to get fresh numbers, then fill the print report
+  const C = num('in_cond'), TH = num('in_th'), Ca = num('in_ca'), Alk = num('in_alk'),
+        pH = num('in_ph'), CO2 = num('in_co2'), T = num('in_temp'), R = num('in_rec'),
+        lsiCrit = num('in_lsicrit');
+
+  const TK = T + 273.15;
+  const Ksp = ksp(TK), Ka_ = ka(TK);
+  const fLSI = feedLSI(pH, Ka_, C, Ca, Alk, Ksp);
+
+  const dCond = C*(1-R*(1-0.98))/(1-R);
+  const dTH   = TH*(1-R*(1-0.98))/(1-R);
+  const dCa   = Ca*(1-R*(1-0.98))/(1-R);
+  const dAlk  = Alk*(1-R*(1-0.98))/(1-R);
+  const dpH   = Math.log10(Alk/(1-R)/CO2) + 6.3;
+  const dLSI  = drainLSIcalc(Alk, R, CO2, Ka_, C, Ca, Ksp);
+
+  const pCond = (C+dCond)/2*(1-0.98);
+  const pTH   = (TH+dTH)/2*(1-0.998);
+  const pCa   = (Ca+dCa)/2*(1-0.998);
+  const pCO2  = CO2;
+  const pFCE  = pCond + pCO2*2.79;
+
+  document.getElementById('rep_timestamp').textContent = 'Generated ' + new Date().toLocaleString();
+
+  document.getElementById('rep_cond').textContent = fmt(C,1);
+  document.getElementById('rep_th').textContent = fmt(TH,1);
+  document.getElementById('rep_ca').textContent = fmt(Ca,1);
+  document.getElementById('rep_alk').textContent = fmt(Alk,1);
+  document.getElementById('rep_ph').textContent = fmt(pH,2);
+  document.getElementById('rep_co2').textContent = fmt(CO2,1);
+  document.getElementById('rep_temp').textContent = fmt(T,1);
+  document.getElementById('rep_rec').textContent = fmt(R,2);
+  document.getElementById('rep_lsicrit').textContent = fmt(lsiCrit,1);
+
+  document.getElementById('rep_dcond').textContent = fmt(dCond,1);
+  document.getElementById('rep_dth').textContent = fmt(dTH,1);
+  document.getElementById('rep_dca').textContent = fmt(dCa,1);
+  document.getElementById('rep_dalk').textContent = fmt(dAlk,1);
+  document.getElementById('rep_dph').textContent = fmt(dpH,2);
+
+  document.getElementById('rep_pcond').textContent = fmt(pCond,1);
+  document.getElementById('rep_pth').textContent = fmt(pTH,3);
+  document.getElementById('rep_pca').textContent = fmt(pCa,3);
+  document.getElementById('rep_pco2').textContent = fmt(pCO2,1);
+  document.getElementById('rep_pfce').textContent = fmt(pFCE,1);
+
+  document.getElementById('rep_feedlsi').textContent = fmt(fLSI,2);
+  document.getElementById('rep_drainlsi').textContent = fmt(dLSI,2);
+  document.getElementById('rep_feedlsi_box').className = 'rep-lsi ' + (fLSI>lsiCrit ? 'err' : 'ok');
+  document.getElementById('rep_drainlsi_box').className = 'rep-lsi ' + (dLSI>lsiCrit ? 'err' : 'ok');
+
+  const warns = [];
+  if (!(C>=1&&C<=3000)) warns.push('Conductivity out of range 1 – 3000 µS/cm');
+  if (!(TH>0&&TH<=1000)) warns.push('Total Hardness out of range 1 – 1000 ppm');
+  if (!(Ca>0&&Ca<=1000)) warns.push('Calcium Hardness out of range 1 – 1000 ppm');
+  if (!(Alk>0&&Alk<=1000)) warns.push('Alkalinity out of range 1 – 1000 ppm');
+  if (!(pH>=4&&pH<=10)) warns.push('pH out of range 4 – 10');
+  if (!(CO2>0&&CO2<=150)) warns.push('CO2 out of range 1 – 150 ppm');
+  if (!(T>=1&&T<=40)) warns.push('Temperature out of range 1 – 40 °C');
+  if (!(R>=0.1&&R<=0.75)) warns.push('RO stage recovery out of range 0.10 – 0.75');
+  if (dLSI > lsiCrit) warns.push('RO drain LSI exceeds criteria (max ' + fmt(lsiCrit,1) + ')');
+  document.getElementById('rep_warnings').innerHTML = warns.map(w=>`<div class="rep-warn">⚠ ${w}</div>`).join('');
+
+  window.print();
+}
+
+recalc();
+</script>
+</body>
+</html>

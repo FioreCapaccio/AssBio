@@ -1012,15 +1012,6 @@ function registraCanaliAcqua() {
     finestraPrincipale.focus();
   };
   ipcMain.handle('acqua:apri', (event, ip) => clxAcqua.apriClx(ip, consegna));
-  ipcMain.handle('acqua:caricaFile', async () => {
-    const scelta = await dialog.showOpenDialog(finestraPrincipale, { properties: ['openFile'], filters: [{ name: 'Configurazione CLX', extensions: ['xml'] }] });
-    if (scelta.canceled) return null;
-    try {
-      const file = scelta.filePaths[0];
-      if ((await fsp.stat(file)).size > 5e6) return { ok: false, errore: 'File troppo grande per essere una configurazione del CLX.' };
-      return clxAcqua.leggiConfig(await fsp.readFile(file, 'utf8'));
-    } catch (e) { return { ok: false, errore: 'Lettura del file non riuscita: ' + e.message }; }
-  });
 }
 
 function registraCanaliMerck() {

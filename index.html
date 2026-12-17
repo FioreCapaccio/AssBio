@@ -494,6 +494,9 @@
     .badge-purple  { background: #f3e8fd; color: #8764b8; border-color: #dcc8f2; }
     .badge-completed { background: #f3e8fd; color: #8764b8; border-color: #dcc8f2; }
 
+    .acqua-zona { display:flex; flex-direction:column; gap:4px; padding:16px; border:2px dashed var(--border); border-radius:8px; cursor:pointer; text-align:center; font-size:.85rem; }
+    .acqua-zona span { color:var(--text-muted); }
+    .acqua-zona:hover, .acqua-zona.over { border-color:var(--accent); background:var(--accent-light); }
     .modal-overlay {
       display: none;
       position: fixed; inset: 0;
@@ -1805,52 +1808,36 @@
     <div class="page-header">
       <div>
         <h2>Acqua CLX</h2>
-        <p>Legge le impostazioni dell'acqua di rete dalla configurazione del CLX e calcola la CO2</p>
+        <p>Analisi dell'acqua compilata con i dati letti dal CLX</p>
       </div>
     </div>
-    <div class="card" style="padding:20px; max-width:900px;">
+    <div class="card" style="padding:20px; max-width:1050px; margin-bottom:12px;">
       <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
         <div class="form-group">
           <label for="acqua_ip">Indirizzo IP del CLX</label>
           <input type="text" id="acqua_ip" placeholder="192.168.1.69" onkeydown="if(event.key==='Enter')acquaApri()">
         </div>
-        <button class="btn btn-primary" onclick="acquaApri()">🔌 Apri CLX</button>
-        <button class="btn btn-ghost" onclick="acquaCaricaFile()">📂 Carica config.xml</button>
+        <button class="btn btn-primary" onclick="acquaApri()">🔌 Apri CLX in rete</button>
       </div>
-      <p style="margin:10px 0; font-size:.85rem; color:var(--text-muted);">Nella finestra del CLX scarica il file di configurazione: i dati compaiono qui da soli.</p>
-      <p id="acqua_info" style="margin:10px 0; font-weight:600;" aria-live="polite"></p>
-      <p id="acqua_avviso" style="margin:10px 0; color:#b45309; white-space:pre-line;" aria-live="polite"></p>
-      <div class="form-grid col3">
-        <div class="form-group">
-          <label for="acqua_alcalinita">Alcalinità (ppm CaCO3)</label>
-          <input type="number" id="acqua_alcalinita" step="any" oninput="acquaCalcola()">
-        </div>
-        <div class="form-group">
-          <label for="acqua_ph">pH (misurato sul posto)</label>
-          <input type="number" id="acqua_ph" step="any" oninput="acquaCalcola()" placeholder="es. 7.1">
-        </div>
-        <div class="form-group">
-          <label for="acqua_durezza">Durezza totale (ppm CaCO3)</label>
-          <input type="number" id="acqua_durezza" step="any" oninput="acquaCalcola()">
-        </div>
-        <div class="form-group">
-          <label for="acqua_conducibilita">Conducibilità massima (µS/cm)</label>
-          <input type="number" id="acqua_conducibilita" step="any" oninput="acquaCalcola()">
-        </div>
-        <div class="form-group">
-          <label for="acqua_temperatura">Temperatura massima (°C)</label>
-          <input type="number" id="acqua_temperatura" step="any" oninput="acquaCalcola()">
-        </div>
-        <div class="form-group">
-          <label for="acqua_co2">CO2 impostata nel CLX (ppm)</label>
-          <input type="number" id="acqua_co2" step="any" oninput="acquaCalcola()">
-        </div>
+      <p style="margin:10px 0; font-size:.85rem; color:var(--text-muted);">Scarica i due file nella finestra del CLX e compaiono qui da soli, oppure trascinali nei riquadri. Il pH lo scrivi tu.</p>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px;">
+        <label class="acqua-zona" data-zona="config">
+          <strong>export.xml</strong>
+          <span>Configurazione: alcalinità, durezza</span>
+          <span id="acqua_stato_config">Trascina qui il file o clicca per sceglierlo</span>
+          <input type="file" accept=".xml" hidden onchange="acquaLeggi(this.files).then(() => this.value='')">
+        </label>
+        <label class="acqua-zona" data-zona="misure">
+          <strong>dailymeasurements.xml</strong>
+          <span>Misure: conducibilità, temperatura, recupero RO</span>
+          <span id="acqua_stato_misure">Trascina qui il file o clicca per sceglierlo</span>
+          <input type="file" accept=".xml" hidden onchange="acquaLeggi(this.files).then(() => this.value='')">
+        </label>
       </div>
-      <div style="margin-top:18px; padding:14px 18px; border-radius:8px; background:var(--accent-light); display:flex; justify-content:space-between; align-items:center; gap:12px;">
-        <span>CO2 calcolata da alcalinità e pH</span>
-        <strong id="acqua_risultato" style="font-size:1.5rem;" aria-live="polite">–</strong>
-      </div>
+      <p id="acqua_info" style="margin:10px 0 0; font-weight:600;" aria-live="polite"></p>
+      <p id="acqua_avviso" style="margin:6px 0 0; color:#b45309; white-space:pre-line;" aria-live="polite"></p>
     </div>
+    <iframe id="acqua_analisi" title="Analisi dell'acqua" src="lib/analisi-acqua.html" style="width:100%; max-width:1050px; height:1500px; border:0; border-radius:8px;"></iframe>
   </div>
 
   <!-- ===== IMPOSTAZIONI ===== -->
@@ -3927,6 +3914,7 @@
   </div>
 </div>
 
+<script src="lib/clx-dati.js"></script>
 <script>
 // ======================== EXCEL: COLONNE ADATTATE AL TESTO ========================
 // Ogni export passa da XLSX.writeFile: prima di scrivere si imposta la larghezza di ogni colonna
@@ -3992,7 +3980,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.76 • 17 dic 2026';
+const APP_VERSION = '2.10.77 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -11526,49 +11514,86 @@ async function rmCompila() {
 // ======================== ACQUA CLX ========================
 // Valori che il CLX ha di fabbrica: se sono questi, l'acqua del sito non è mai stata inserita.
 const ACQUA_FABBRICA = { durezza: 300, alcalinita: 300, co2: 30, conducibilita: 600, temperatura: 15 };
-let _acquaFabbrica = false;
+const _acqua = { config: null, misure: null };
+let _acquaSerie = '';
+const acquaEl = id => document.getElementById('acqua_' + id);
 
 function acquaInit() {
-  document.getElementById('acqua_ip').value = localStorage.getItem('ivd_clx_ip') || '192.168.1.69';
-  if (window.clxAcqua) window.clxAcqua.onConfig(acquaMostra);
+  acquaEl('ip').value = localStorage.getItem('ivd_clx_ip') || '192.168.1.69';
+  if (window.clxAcqua) window.clxAcqua.onConfig(res => { showSection('acqua'); acquaMostra(res); });
+  document.querySelectorAll('.acqua-zona').forEach(z => {
+    ['dragenter', 'dragover'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.add('over'); }));
+    z.addEventListener('dragleave', () => z.classList.remove('over'));
+    z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('over'); acquaLeggi(e.dataTransfer.files); });
+  });
+  const frame = acquaEl('analisi');
+  const pronto = () => {
+    const doc = frame.contentDocument;
+    if (!doc || !doc.getElementById('in_cond')) return;
+    _acquaCompila(); // i valori di esempio del file non devono sembrare quelli del sito
+    const altezza = () => { const a = doc.querySelector('.app'); if (a && a.offsetHeight) frame.style.height = a.offsetHeight + 60 + 'px'; };
+    new frame.contentWindow.ResizeObserver(altezza).observe(doc.querySelector('.app'));
+    altezza();
+  };
+  frame.addEventListener('load', pronto);
+  if (frame.contentDocument && frame.contentDocument.readyState === 'complete') pronto();
 }
 
 async function acquaApri() {
   if (!window.clxAcqua) { mostraToast('Disponibile solo nell\'app desktop.', 'warning'); return; }
-  const ip = document.getElementById('acqua_ip').value.trim();
+  const ip = acquaEl('ip').value.trim();
   const res = await window.clxAcqua.apri(ip).catch(e => ({ ok: false, errore: e.message || String(e) }));
   if (!res.ok) { mostraToast(res.errore, 'warning'); return; }
   localStorage.setItem('ivd_clx_ip', ip);
 }
 
-async function acquaCaricaFile() {
-  if (!window.clxAcqua) { mostraToast('Disponibile solo nell\'app desktop.', 'warning'); return; }
-  const res = await window.clxAcqua.caricaFile().catch(e => ({ ok: false, errore: e.message || String(e) }));
-  if (res) acquaMostra(res);
+// Il tipo si riconosce dal contenuto: un file lasciato nel riquadro sbagliato va bene lo stesso.
+async function acquaLeggi(files) {
+  for (const file of [...files]) {
+    if (file.size > 5e7) { mostraToast(`${file.name}: troppo grande per un file del CLX.`, 'warning'); continue; }
+    try { acquaMostra(CLXDati.leggiFile(await file.text())); }
+    catch (e) { mostraToast(`${file.name}: lettura non riuscita.`, 'warning'); }
+  }
 }
 
 function acquaMostra(res) {
   if (!res.ok) { mostraToast(res.errore || 'Lettura non riuscita', 'warning'); return; }
-  for (const k of Object.keys(ACQUA_FABBRICA)) document.getElementById('acqua_' + k).value = res.valori[k] ?? '';
-  document.getElementById('acqua_ph').value = ''; // il pH di un altro sito non deve restare
-  _acquaFabbrica = Object.entries(ACQUA_FABBRICA).every(([k, v]) => res.valori[k] === v);
-  document.getElementById('acqua_info').textContent = [res.modello, res.seriale && 'matricola ' + res.seriale, res.data && 'file del ' + fmtDate(res.data)].filter(Boolean).join(' · ');
-  showSection('acqua');
-  acquaCalcola();
-  mostraToast('Configurazione letta: inserisci il pH.', 'success');
+  const altro = res.tipo === 'config' ? 'misure' : 'config';
+  // mai mescolare i file di due macchine diverse
+  if (_acqua[altro] && _acqua[altro].seriale !== res.seriale) {
+    mostraToast(`Matricola diversa (${res.seriale}): ho tolto i dati della ${_acqua[altro].seriale}.`, 'warning');
+    _acqua[altro] = null;
+  }
+  _acqua[res.tipo] = res;
+  const nuovaMacchina = res.seriale !== _acquaSerie;
+  _acquaSerie = res.seriale;
+  _acquaCompila(nuovaMacchina);
+  _acquaStato();
+  mostraToast(res.tipo === 'config' ? 'Configurazione letta.' : 'Misure lette.', 'success');
 }
 
-function acquaCalcola() {
-  const alk = parseFloat(document.getElementById('acqua_alcalinita').value);
-  const ph = parseFloat(document.getElementById('acqua_ph').value);
-  // stessa formula di Analisi_Acqua: CO2 = 10^(log10(alcalinità) - pH + 6.3)
-  const co2 = alk > 0 && isFinite(ph) ? alk * Math.pow(10, 6.3 - ph) : NaN;
-  document.getElementById('acqua_risultato').textContent = isFinite(co2) ? `${co2.toFixed(1)} ppm` : '–';
-  const avvisi = [];
-  if (_acquaFabbrica) avvisi.push('⚠️ Sono i valori di fabbrica del CLX, non l\'analisi dell\'acqua di questo sito: controllali.');
-  if (isFinite(ph) && (ph < 4 || ph > 10)) avvisi.push('⚠️ pH fuori dal campo 4 – 10.');
-  if (isFinite(co2) && co2 > 150) avvisi.push('⚠️ CO2 oltre 150 ppm: controlla alcalinità e pH.');
-  document.getElementById('acqua_avviso').textContent = avvisi.join('\n');
+// Scrive i dati letti nei campi dell'analisi: quello che manca resta vuoto.
+function _acquaCompila(togliPh = true) {
+  const win = acquaEl('analisi').contentWindow, doc = acquaEl('analisi').contentDocument;
+  if (!doc || !doc.getElementById('in_cond')) return;
+  const c = (_acqua.config || {}).valori || {}, m = (_acqua.misure || {}).valori || {};
+  const campi = {
+    in_cond: m.conducibilita, in_th: c.durezza, in_ca: c.durezza > 0 ? Math.round(c.durezza * 8) / 10 : undefined,
+    in_alk: c.alcalinita, in_temp: m.temperatura, in_rec: m.recupero > 0 ? Math.round(m.recupero) / 100 : 0.5
+  };
+  for (const [id, v] of Object.entries(campi)) doc.getElementById(id).value = v ?? '';
+  if (togliPh) doc.getElementById('in_ph').value = ''; // il pH di un'altra macchina non deve restare
+  win.recalc();
+}
+
+function _acquaStato() {
+  const { config, misure } = _acqua, vuoto = 'Trascina qui il file o clicca per sceglierlo';
+  acquaEl('stato_config').textContent = config ? `✅ Letto, file del ${fmtDate(config.data)}` : vuoto;
+  acquaEl('stato_misure').textContent = misure ? `✅ Letto: ${misure.fonte}, giornata del ${fmtDate(misure.data)}` : vuoto;
+  const f = config || misure;
+  acquaEl('info').textContent = f ? [f.modello, f.seriale && 'matricola ' + f.seriale, config && config.valori.co2 != null && `CO2 impostata nel CLX ${config.valori.co2} ppm`].filter(Boolean).join(' · ') : '';
+  const fabbrica = config && Object.entries(ACQUA_FABBRICA).every(([k, v]) => config.valori[k] === v);
+  acquaEl('avviso').textContent = fabbrica ? '⚠️ La configurazione ha i valori di fabbrica del CLX, non l\'analisi dell\'acqua di questo sito: controllali.' : '';
 }
 
 // ======================== CALENDARIO APPUNTAMENTI ========================
