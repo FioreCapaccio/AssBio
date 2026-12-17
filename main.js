@@ -10,6 +10,7 @@ const APP_URL = require('url').pathToFileURL(path.join(__dirname, 'index.html'))
 
 // OCR engine per la Routine Maintenance Merck (caricato on-demand, vedi rmOcrAnalizza)
 const rmOcr = require('./lib/rm-ocr.js');
+const clxAcqua = require('./lib/clx-acqua.js');
 
 // ============================================================================
 // ARCHIVIO LOCALE SU CARTELLA (dati/ con JSON per tabella + backups/ a rotazione)
@@ -1004,6 +1005,24 @@ function avviaLoginMerck(url, { visibile = false } = {}) {
   });
 }
 
+function registraCanaliAcqua() {
+  const consegna = esito => {
+    if (!finestraPrincipale || finestraPrincipale.isDestroyed()) return;
+    finestraPrincipale.webContents.send('acqua:config', esito);
+    finestraPrincipale.focus();
+  };
+  ipcMain.handle('acqua:apri', (event, ip) => clxAcqua.apriClx(ip, consegna));
+  ipcMain.handle('acqua:caricaFile', async () => {
+    const scelta = await dialog.showOpenDialog(finestraPrincipale, { properties: ['openFile'], filters: [{ name: 'Configurazione CLX', extensions: ['xml'] }] });
+    if (scelta.canceled) return null;
+    try {
+      const file = scelta.filePaths[0];
+      if ((await fsp.stat(file)).size > 5e6) return { ok: false, errore: 'File troppo grande per essere una configurazione del CLX.' };
+      return clxAcqua.leggiConfig(await fsp.readFile(file, 'utf8'));
+    } catch (e) { return { ok: false, errore: 'Lettura del file non riuscita: ' + e.message }; }
+  });
+}
+
 function registraCanaliMerck() {
   // Credenziali: salvate cifrate (safeStorage), lette solo dal main. La password
   // NON viene mai restituita al renderer — solo user e data di aggiornamento.
@@ -1264,6 +1283,7 @@ function createWindow() {
     // La finestra del portale Merck può restare viva (nascosta) in background: chiudendo
     // l'app va chiusa anche lei, altrimenti window-all-closed non scatta e il processo resta.
     if (merckFinestraLogin && !merckFinestraLogin.isDestroyed()) merckFinestraLogin.destroy();
+    clxAcqua.chiudi();
   });
 }
 
@@ -1296,6 +1316,7 @@ app.on('web-contents-created', (event, contents) => {
   contents.on('will-navigate', (event, url) => {
     if (url === APP_URL || url.startsWith(APP_URL.split('#')[0])) return; // stesso documento (es. reload)
     if (/^https?:\/\//i.test(url) && contents.session === merckSessione()) return;
+    if (clxAcqua.navigazioneConsentita(contents, url)) return; // pagine della macchina in rete locale
     event.preventDefault();
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
   });
@@ -1424,6 +1445,7 @@ function registraCanaliAccessi() {
 app.whenReady().then(() => {
   registraCanaliArchivio();
   registraCanaliMerck();
+  registraCanaliAcqua();
   registraCanaliAccessi();
   installaMenu();
   createWindow();

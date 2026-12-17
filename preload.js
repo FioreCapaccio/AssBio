@@ -34,6 +34,13 @@ contextBridge.exposeInMainWorld('ivdAccessi', {
   leggiSupabase: () => ipcRenderer.invoke('credenziali:supabase'),
 });
 
+// Pagina "Acqua CLX": apre la macchina in rete locale e riceve la configurazione scaricata.
+contextBridge.exposeInMainWorld('clxAcqua', {
+  apri: (ip) => ipcRenderer.invoke('acqua:apri', ip),
+  caricaFile: () => ipcRenderer.invoke('acqua:caricaFile'),
+  onConfig: (cb) => ipcRenderer.on('acqua:config', (event, esito) => cb(esito)),
+});
+
 // Ponte per il portale Merck (chiamate/WO → appuntamenti). Solo invoke verso canali
 // "merck:*" stretti: le credenziali salvate NON tornano mai al renderer (la password
 // resta nel main, cifrata con safeStorage); il renderer passa solo l'URL del portale.
