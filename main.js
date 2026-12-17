@@ -1009,7 +1009,7 @@ function registraCanaliAcqua() {
   const consegna = esito => {
     if (!finestraPrincipale || finestraPrincipale.isDestroyed()) return;
     finestraPrincipale.webContents.send('acqua:config', esito);
-    finestraPrincipale.focus();
+    if (esito.tipo !== 'vivo') finestraPrincipale.focus(); // i valori dal vivo non devono togliere la finestra del CLX
   };
   ipcMain.handle('acqua:apri', (event, ip) => clxAcqua.apriClx(ip, consegna));
 }

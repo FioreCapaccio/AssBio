@@ -27,6 +27,11 @@ app.whenReady().then(async () => {
   assert.deepStrictEqual([m.tipo, m.valori, m.fonte, m.data], ['misure', { conducibilita: 347, temperatura: 14.5, recupero: 45 }, 'acqua di rete', '2026-01-03']);
   const inglese = dati.leggiFile(`<Export Type="DailyMeasurements">${riga('2026-01-01', 'RO feed TC Conductivity', 500)}</Export>`);
   assert.deepStrictEqual([inglese.valori.conducibilita, inglese.fonte], [500, 'alimentazione RO']);
+  const vivo = dati.leggiVivo(JSON.stringify({ TAP_FEED_CONDUCTIVITY_TC_REC_VALUE: '347.5', RO_TEMPERATURE_REC_VALUE: { value: '14,5' }, RO_RECOVERY_INSTANT_VALUE: '0' }));
+  assert.deepStrictEqual(dati.daVivo(vivo.valori), { conducibilita: 347.5, temperatura: 14.5 });
+  assert.deepStrictEqual(dati.leggiVivo('[]').valori, {});
+  assert.strictEqual(dati.leggiVivo('<html>'), null);
+
   assert.strictEqual(clx.ipLocale('http://192.168.1.69/x'), '192.168.1.69');
   for (const no of ['8.8.8.8', 'example.com', '192.168.1.999', '', '172.32.0.1']) assert.strictEqual(clx.ipLocale(no), null, no);
 
@@ -35,18 +40,27 @@ app.whenReady().then(async () => {
       res.writeHead(200, { 'Content-Type': 'application/xml', 'Content-Disposition': 'attachment; filename="config.xml"' });
       return res.end(XML);
     }
+    if (req.url === '/applications/parametersmanager/getviewparameters') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ TAP_FEED_CONDUCTIVITY_TC_REC_VALUE: '321', PRODUCT_SERIAL_NUMBER: 'F1AA00000A' }));
+    }
     res.end('<a id="giu" href="/config.xml">Configuration</a>');
   });
   await new Promise(ok => server.listen(8080, '127.0.0.1', ok));
   // il finto CLX sta su una porta alta: la finestra si apre sull'host e poi ci si sposta
-  let arrivato;
+  let arrivato, letto;
   const esito = new Promise(ok => { arrivato = ok; });
-  assert.strictEqual(clx.apriClx('127.0.0.1', e => { if (e.ok) arrivato(e); }).ok, true);
+  const dalVivo = new Promise(ok => { letto = ok; });
+  assert.strictEqual(clx.apriClx('127.0.0.1', e => { if (e.ok) (e.tipo === 'vivo' ? letto : arrivato)(e); }).ok, true);
   const win = BrowserWindow.getAllWindows()[0];
   assert.ok(clx.navigazioneConsentita(win.webContents, 'http://127.0.0.1:8080/'));
   assert.ok(!clx.navigazioneConsentita(win.webContents, 'https://example.com/'));
   await new Promise(ok => setTimeout(ok, 500));
   await win.webContents.loadURL('http://127.0.0.1:8080/');
+  // la pagina chiede i parametri come fa l'interfaccia del CLX: la risposta deve arrivare da sola
+  await win.webContents.executeJavaScript("const x = new XMLHttpRequest(); x.open('POST', '/applications/parametersmanager/getviewparameters'); x.send();");
+  const vivoLetto = await Promise.race([dalVivo, new Promise((_, no) => setTimeout(() => no(new Error('nessun dato dal vivo')), 10000))]);
+  assert.deepStrictEqual([vivoLetto.valori.condRete, vivoLetto.seriale], [321, 'F1AA00000A']);
   await win.webContents.executeJavaScript('document.getElementById("giu").click()', true);
   const scaricato = await Promise.race([esito, new Promise((_, no) => setTimeout(() => no(new Error('nessun download')), 10000))]);
   assert.strictEqual(scaricato.valori.alcalinita, 180);
