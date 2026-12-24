@@ -3981,7 +3981,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.78 • 17 dic 2026';
+const APP_VERSION = '2.10.79 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -9005,7 +9005,7 @@ function openInterventoModal(id = null) {
   const actWrap = document.getElementById('modalInterventoActions');
   if (actWrap) {
     const rm = i && /^WO-\d+$/i.test(String(i.numero || '').trim())
-      ? `<button class="btn btn-primary btn-sm" onclick="rmApri()">📋 Routine Maintenance</button>` : '';
+      ? `<button class="btn btn-primary btn-sm" id="btnRmIntervento" onclick="rmApri()">${_rmEtichetta(i)}</button>` : '';
     actWrap.innerHTML = id ? rm + `<button class="btn btn-outline-danger btn-sm" onclick="closeModal('modalIntervento'); eliminaIntervento(${id})">🗑️ Elimina</button>` : '';
   }
 
@@ -11373,6 +11373,20 @@ let _rmPercorsi = [];
 let _rmGiro = 0; // cambia a ogni reset: scarta un OCR avviato per il WO precedente
 let _rmAscolta = false;
 
+// Etichetta del pulsante nella scheda intervento: dice subito se la routine è già salvata.
+function _rmEtichetta(iv) {
+  const n = iv && iv.rmMerck ? Object.keys(iv.rmMerck.valori || {}).length : 0;
+  return '📋 Routine Maintenance' + (n ? ` ✓ ${n} valori` : '');
+}
+
+// Stato della routine salvata sull'intervento, mostrato nella finestra.
+function _rmTestoStato(salvato) {
+  if (!salvato) return 'Nessun valore salvato: leggi le foto oppure scrivili a mano, restano nell\'intervento.';
+  let t = `Salvata nell'intervento il ${fmtDate(salvato.data)}`;
+  if (salvato.compilata) t += ` · inserita nel form Merck il ${fmtDate(salvato.compilata.data)} (${salvato.compilata.campi}/${salvato.compilata.totale} campi): ricordati di salvare sul portale`;
+  return t;
+}
+
 // Si apre dalla scheda intervento: WO e matricola sono quelli dell'intervento, non si scelgono.
 function rmApri() {
   const wo = document.getElementById('i_numero').value.trim().toUpperCase();
@@ -11383,14 +11397,17 @@ function rmApri() {
   rmReset();
   document.getElementById('rmTitolo').textContent = `Routine Maintenance — ${wo} · matricola ${matricola}`;
   const salvato = (DB.interventi.find(x => x.id === _rm.id) || {}).rmMerck;
-  if (salvato && salvato.wo === wo && salvato.matricola === matricola) {
-    _rmRenderTabella(salvato.valori, salvato.note);
-    document.getElementById('rmStatoFoto').textContent = `Valori letti il ${fmtDate(salvato.data)}`;
-  }
+  const proprio = salvato && salvato.wo === wo && salvato.matricola === matricola ? salvato : null;
+  // la tabella si mostra sempre: i valori si possono anche scrivere a mano, senza foto
+  _rmRenderTabella(proprio ? proprio.valori : {}, proprio ? proprio.note : {});
+  document.getElementById('rmStatoFoto').textContent = salvato && !proprio
+    ? `Esiste una routine salvata per ${salvato.wo} / ${salvato.matricola}, diversa da questo intervento: non mostrata.`
+    : _rmTestoStato(proprio);
   openModal('modalRM');
 }
 
-// Valori e avvisi restano sull'intervento (quindi legati a quel WO e a quella matricola)
+// Valori e avvisi restano sull'intervento (quindi legati a quel WO e a quella matricola):
+// finiscono in archivio, nel backup e nella sincronizzazione come ogni altro dato della chiamata.
 function rmSalva() {
   const iv = _rm && DB.interventi.find(x => x.id === _rm.id);
   if (!iv) return;
@@ -11399,8 +11416,13 @@ function rmSalva() {
     if (inp.value.trim()) valori[inp.dataset.label] = inp.value.trim();
     if (inp.dataset.nota) note[inp.dataset.label] = inp.dataset.nota;
   });
-  iv.rmMerck = { wo: _rm.wo, matricola: _rm.matricola, valori, note, data: today() };
+  const prec = iv.rmMerck && iv.rmMerck.wo === _rm.wo && iv.rmMerck.matricola === _rm.matricola ? iv.rmMerck : null;
+  if (!Object.keys(valori).length) delete iv.rmMerck; // svuotata a mano: non resta un guscio vuoto
+  else iv.rmMerck = { ...(prec && prec.compilata ? { compilata: prec.compilata } : {}), wo: _rm.wo, matricola: _rm.matricola, valori, note, data: today() };
   DB.save();
+  const btn = document.getElementById('btnRmIntervento');
+  if (btn) btn.textContent = _rmEtichetta(iv);
+  document.getElementById('rmStatoFoto').textContent = _rmTestoStato(iv.rmMerck);
 }
 
 function rmReset() {
@@ -11431,6 +11453,8 @@ async function rmSelezionaFoto() {
 
 async function rmAnalizza() {
   if (!_rmPercorsi.length) return;
+  const gia = (DB.interventi.find(x => x.id === _rm.id) || {}).rmMerck;
+  if (gia && Object.keys(gia.valori || {}).length && !confirm(`Questa routine ha già ${Object.keys(gia.valori).length} valori salvati: la nuova lettura delle foto li sostituisce (anche quelli scritti a mano). Procedo?`)) return;
   const prog = document.getElementById('rmProgresso');
   const btn = document.getElementById('rmBtnAnalizza');
   btn.disabled = true;
@@ -11505,8 +11529,15 @@ async function rmCompila() {
   const valori = {};
   document.querySelectorAll('#rmTabella .rm-val').forEach(inp => { const v = inp.value.trim(); if (v) valori[inp.dataset.label] = v; });
   if (!Object.keys(valori).length) { mostraToast('Nessun valore da compilare.', 'warning'); return; }
+  rmSalva(); // quello che si manda al portale è già al sicuro nell'intervento
   const res = await window.merckPortal.compilaForm(valori, { wo: _rm.wo, matricola: _rm.matricola }).catch(e => ({ ok: false, errore: e.message || String(e) }));
   if (!res.ok) { mostraToast('Errore: ' + (res.errore || 'sconosciuto'), 'danger'); return; }
+  const iv = DB.interventi.find(x => x.id === _rm.id);
+  if (iv && iv.rmMerck && res.filled) {
+    iv.rmMerck.compilata = { data: today(), campi: res.filled, totale: res.total };
+    DB.save();
+    document.getElementById('rmStatoFoto').textContent = _rmTestoStato(iv.rmMerck);
+  }
   let msg = `${res.wo}: compilati ${res.filled}/${res.total} campi.`;
   if (res.missed && res.missed.length) msg += ` Non trovati: ${res.missed.join(', ')}`;
   mostraToast(msg, res.missed && res.missed.length ? 'warning' : 'success');
@@ -12529,6 +12560,7 @@ function renderInterventi() {
       : '<span style="color:var(--text-muted);font-size:0.8rem;">0,00</span>';
 
     const noteIcon = i.noteIntervento ? `<button class="btn btn-ghost btn-sm btn-icon" onclick="mostraNotaIntervento(${i.id})" title="Visualizza note">📝</button>` : '';
+    const rmIcon = i.rmMerck ? `<button class="btn btn-ghost btn-sm btn-icon" onclick="openInterventoModal(${i.id}); rmApri()" title="Routine Maintenance: ${Object.keys(i.rmMerck.valori || {}).length} valori salvati il ${fmtDate(i.rmMerck.data)}">📋</button>` : '';
     const pdfCaricaIcon = `<button class="btn btn-ghost btn-sm btn-icon" onclick="apriCaricaPdfIntervento(${i.id})" title="Carica PDF e timbra data/firma">📎</button>`;
     const firmaGenericaIcon = `<button class="btn btn-ghost btn-sm btn-icon" onclick="apriFirmaGenerica(${i.id})" title="${i.firmaClienteImg ? 'Firma cliente presente — clicca per rifirmare' : 'Fai firmare il cliente'}">${i.firmaClienteImg ? '🖊️✓' : '🖊️'}</button>`;
 
@@ -12572,6 +12604,7 @@ function renderInterventi() {
         <div class="action-btns">
           ${pdfCaricaIcon}
           ${firmaGenericaIcon}
+          ${rmIcon}
           ${noteIcon}
           <button class="btn btn-ghost btn-sm btn-icon" onclick="openInterventoModal(${i.id})" title="Modifica">✏️</button>
           <button class="btn btn-ghost btn-sm btn-icon" onclick="eliminaIntervento(${i.id})" title="Elimina">🗑️</button>
