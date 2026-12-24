@@ -3981,7 +3981,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.79 • 17 dic 2026';
+const APP_VERSION = '2.10.80 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -11388,12 +11388,15 @@ function _rmTestoStato(salvato) {
 }
 
 // Si apre dalla scheda intervento: WO e matricola sono quelli dell'intervento, non si scelgono.
-function rmApri() {
-  const wo = document.getElementById('i_numero').value.trim().toUpperCase();
-  const matricola = document.getElementById('i_seriale').value.trim().toUpperCase();
+function rmApri(idDaElenco) {
+  // senza argomento: dalla scheda in modifica (campi del form); con id: da elenco/dettaglio, dai dati salvati
+  const iv0 = idDaElenco ? DB.interventi.find(x => x.id === idDaElenco) : null;
+  if (idDaElenco && !iv0) return;
+  const wo = (iv0 ? iv0.numero || '' : document.getElementById('i_numero').value).trim().toUpperCase();
+  const matricola = (iv0 ? iv0.seriale || '' : document.getElementById('i_seriale').value).trim().toUpperCase();
   if (!/^WO-\d+$/.test(wo)) { mostraToast('L\'intervento non ha un numero Work Order (WO-…).', 'warning'); return; }
   if (!matricola) { mostraToast('Inserisci prima la matricola nell\'intervento.', 'warning'); return; }
-  _rm = { id: editInterventoId, wo, matricola };
+  _rm = { id: idDaElenco || editInterventoId, wo, matricola };
   rmReset();
   document.getElementById('rmTitolo').textContent = `Routine Maintenance — ${wo} · matricola ${matricola}`;
   const salvato = (DB.interventi.find(x => x.id === _rm.id) || {}).rmMerck;
@@ -11900,6 +11903,7 @@ function viewIntervento(id) {
         ${statoBadge(i.stato)} ${prioritaBadge(i.priorita)}
         <div style="margin-left:8px; display:flex; gap:6px;">
           <button class="btn btn-ghost btn-sm" onclick="closeModal('modalDetailIntervento'); openInterventoModal(${i.id})" title="Modifica">✏️ Modifica</button>
+          ${/^WO-\d+$/i.test(String(i.numero || '').trim()) ? `<button class="btn btn-ghost btn-sm" onclick="closeModal('modalDetailIntervento'); rmApri(${i.id})" title="Routine Maintenance Merck">${_rmEtichetta(i)}</button>` : ''}
           <button class="btn btn-outline-danger btn-sm" onclick="closeModal('modalDetailIntervento'); eliminaIntervento(${i.id})" title="Elimina">🗑️ Elimina</button>
         </div>
       </div>
@@ -12560,7 +12564,7 @@ function renderInterventi() {
       : '<span style="color:var(--text-muted);font-size:0.8rem;">0,00</span>';
 
     const noteIcon = i.noteIntervento ? `<button class="btn btn-ghost btn-sm btn-icon" onclick="mostraNotaIntervento(${i.id})" title="Visualizza note">📝</button>` : '';
-    const rmIcon = i.rmMerck ? `<button class="btn btn-ghost btn-sm btn-icon" onclick="openInterventoModal(${i.id}); rmApri()" title="Routine Maintenance: ${Object.keys(i.rmMerck.valori || {}).length} valori salvati il ${fmtDate(i.rmMerck.data)}">📋</button>` : '';
+    const rmIcon = i.rmMerck ? `<button class="btn btn-ghost btn-sm btn-icon" onclick="rmApri(${i.id})" title="Routine Maintenance: ${Object.keys(i.rmMerck.valori || {}).length} valori salvati il ${fmtDate(i.rmMerck.data)}">📋</button>` : '';
     const pdfCaricaIcon = `<button class="btn btn-ghost btn-sm btn-icon" onclick="apriCaricaPdfIntervento(${i.id})" title="Carica PDF e timbra data/firma">📎</button>`;
     const firmaGenericaIcon = `<button class="btn btn-ghost btn-sm btn-icon" onclick="apriFirmaGenerica(${i.id})" title="${i.firmaClienteImg ? 'Firma cliente presente — clicca per rifirmare' : 'Fai firmare il cliente'}">${i.firmaClienteImg ? '🖊️✓' : '🖊️'}</button>`;
 
