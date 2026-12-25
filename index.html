@@ -1834,6 +1834,13 @@
           <input type="file" accept=".xml" hidden onchange="acquaLeggi(this.files).then(() => this.value='')">
         </label>
       </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-top:14px;">
+        <div class="form-group" style="flex:1; min-width:260px;">
+          <label for="acqua_strumento">Deionizzatore su cui salvare l'analisi</label>
+          <select id="acqua_strumento"></select>
+        </div>
+        <button class="btn btn-primary" onclick="acquaSalva()" title="Si conservano le ultime 5 analisi di ogni deionizzatore">💾 Salva l'analisi nella scheda</button>
+      </div>
       <p id="acqua_vivo" style="margin:10px 0 0; font-weight:600;"></p>
       <p id="acqua_info" style="margin:10px 0 0; font-weight:600;" aria-live="polite"></p>
       <p id="acqua_avviso" style="margin:6px 0 0; color:#b45309; white-space:pre-line;" aria-live="polite"></p>
@@ -3981,7 +3988,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.81 • 17 dic 2026';
+const APP_VERSION = '2.10.82 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -6025,6 +6032,7 @@ function showSection(id) {
   const navBtn = document.querySelector('nav button[data-section="' + (sottoRicambi ? 'ricambi' : id) + '"]');
   if (navBtn) navBtn.classList.add('active');
   if (id === 'impostazioni' && typeof merckAggiornaStatoCard === 'function') merckAggiornaStatoCard();
+  if (id === 'acqua') _acquaStrumenti();
   renderAll(id);
 }
 
@@ -8539,7 +8547,9 @@ function openStoricoStrumento(clienteId, modello, seriale, daRicerca = false) {
   document.getElementById('modalIntCliTitolo').textContent =
     `Storico — ${modello || 'Strumento'}${seriale ? ' · S/N ' + seriale : ''}${cli ? ' — ' + cli.ragione : ''} (${list.length})`;
   const indietro = daRicerca ? `<div style="padding:10px 12px;"><button class="btn btn-ghost btn-sm" onclick="openRicercaStoricoStrumento()">← Torna alla ricerca</button></div>` : '';
-  document.getElementById('modalIntCliBody').innerHTML = indietro + (list.length
+  const nAcqua = ((_trovaStrumento(clienteId, modello, seriale) || {}).analisiAcqua || []).length;
+  const barraAcqua = nAcqua ? `<div style="padding:10px 12px;"><button class="btn btn-ghost btn-sm" onclick="openAnalisiAcqua(${clienteId},'${escJsAttr(modello)}','${escJsAttr(seriale)}',${daRicerca})">💧 Analisi dell'acqua (${nAcqua}) — confronto</button></div>` : '';
+  document.getElementById('modalIntCliBody').innerHTML = indietro + barraAcqua + (list.length
     ? _tabellaStorico(list, true)
     : '<div class="empty-state" style="padding:40px;"><div class="icon">📜</div><p>Nessun intervento registrato per questo strumento.</p></div>');
   openModal('modalInterventiCliente');
@@ -8694,6 +8704,7 @@ function addStrumentoRow(data = {}) {
   const cont = document.getElementById('strumentiInstallatiRows');
   const div = document.createElement('div');
   div.className = 'strumento-row';
+  div._extra = data; // dati che il form non mostra (analisi dell'acqua) e che salvando non devono andare persi
   div.style.cssText = 'display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr 100px auto auto;gap:6px;align-items:center;';
   const fornitoreId = data.fornitoreId || '';
   div.innerHTML = `
@@ -8719,6 +8730,7 @@ function getStrumentiFromRows() {
     const selFornitore = div.querySelector('.strumento-fornitore');
     const selMercato = div.querySelector('.strumento-mercato');
     return {
+      ...div._extra,
       modello: inputs[0].value.trim(),
       seriale: inputs[1].value.trim(),
       reparto: div.querySelector('.strumento-reparto').value,
@@ -11731,6 +11743,77 @@ function _acquaCompila(togliPh = false) {
   if (cambiato) win.recalc();
 }
 
+// ---- Analisi dell'acqua salvate nella scheda del deionizzatore (strumento del cliente) ----
+const ACQUA_MAX_ANALISI = 5; // si tengono le ultime 5 per il confronto
+const ACQUA_COLONNE = [['cond', 'Conducibilità µS/cm', 1], ['th', 'Durezza tot. ppm', 0], ['ca', 'Durezza Ca ppm', 0], ['alk', 'Alcalinità ppm', 0],
+  ['ph', 'pH', 2], ['co2', 'CO₂ ppm', 1], ['temp', 'Temp. °C', 1], ['rec', 'Recupero RO', 2], ['lsiFeed', 'LSI acqua in ingresso', 2], ['lsiDrain', 'LSI scarico RO', 2]];
+
+function _trovaStrumento(clienteId, modello, seriale) {
+  const c = DB.clienti.find(x => x.id === clienteId);
+  return c && (c.strumentiInstallati || []).find(s => (s.modello || '') === (modello || '') && (s.seriale || '') === (seriale || ''));
+}
+
+function _acquaStrumenti() {
+  const sel = acquaEl('strumento');
+  if (!sel) return;
+  const prec = sel.value;
+  const lista = _tuttiStrumenti().filter(s => s.seriale);
+  sel.innerHTML = '<option value="">— scegli lo strumento —</option>' + lista.map(s =>
+    `<option value="${s.clienteId}|${escRaw(s.seriale)}|${escRaw(s.modello)}">${escHtml(s.modello || 'Strumento')} · S/N ${escHtml(s.seriale)} — ${escHtml(s.ragione)}</option>`).join('');
+  const voluto = _acquaSerie && lista.find(s => s.seriale === _acquaSerie); // la matricola letta dal CLX vince
+  if (voluto) sel.value = `${voluto.clienteId}|${voluto.seriale}|${voluto.modello}`;
+  else if (prec && [...sel.options].some(o => o.value === prec)) sel.value = prec;
+}
+
+function acquaSalva() {
+  const v = acquaEl('strumento').value;
+  if (!v) { mostraToast('Scegli il deionizzatore su cui salvare l\'analisi.', 'warning'); return; }
+  const [cid, seriale, ...resto] = v.split('|');
+  const st = _trovaStrumento(Number(cid), resto.join('|'), seriale);
+  if (!st) { mostraToast('Strumento non trovato: riapri l\'elenco e riprova.', 'warning'); return; }
+  const doc = acquaEl('analisi').contentDocument;
+  const n = id => { const x = parseFloat(doc.getElementById(id).value); return isFinite(x) ? x : null; };
+  const t = id => { const x = parseFloat(doc.getElementById(id).textContent); return isFinite(x) ? x : null; };
+  const a = { data: today(), cond: n('in_cond'), th: n('in_th'), ca: n('in_ca'), alk: n('in_alk'), ph: n('in_ph'),
+    co2: n('in_co2'), temp: n('in_temp'), rec: n('in_rec'), lsiFeed: t('out_feedlsi'), lsiDrain: t('out_drainlsi') };
+  if (a.cond === null && a.th === null && a.alk === null) { mostraToast('Non ci sono valori da salvare: compila prima l\'analisi.', 'warning'); return; }
+  if (_acquaSerie && _acquaSerie !== seriale && !confirm(`I valori letti sono del CLX ${_acquaSerie}, ma hai scelto lo strumento ${seriale}. Salvo comunque?`)) return;
+  if (a.ph === null && !confirm('Il pH non è stato inserito: senza pH non si calcolano CO₂ e LSI. Salvo comunque?')) return;
+  st.analisiAcqua = [...(st.analisiAcqua || []), a].slice(-ACQUA_MAX_ANALISI);
+  DB.save();
+  mostraToast(`Analisi salvata nella scheda di ${seriale} (${st.analisiAcqua.length}/${ACQUA_MAX_ANALISI}).`, 'success');
+}
+
+function openAnalisiAcqua(clienteId, modello, seriale, daRicerca = false) {
+  const st = _trovaStrumento(clienteId, modello, seriale), cli = DB.clienti.find(c => c.id === clienteId);
+  const lista = (st && st.analisiAcqua) || [];
+  document.getElementById('modalIntCliTitolo').textContent = `Analisi dell'acqua — ${modello || 'Strumento'}${seriale ? ' · S/N ' + seriale : ''}${cli ? ' — ' + cli.ragione : ''}`;
+  const td = 'padding:7px 10px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap;';
+  const cella = (r, i, [k, , dec]) => {
+    const x = r[k], prec = i ? lista[i - 1][k] : null;
+    if (x === null || x === undefined) return `<td style="${td}">—</td>`;
+    const d = prec === null || prec === undefined ? '' : x - prec;
+    const freccia = d === '' || Math.abs(d) < Math.pow(10, -dec) / 2 ? '' : `<small style="color:var(--text-muted);"> ${d > 0 ? '▲' : '▼'}${Math.abs(d).toFixed(dec)}</small>`;
+    return `<td style="${td}">${x.toFixed(dec)}${freccia}</td>`;
+  };
+  const righe = lista.map((r, i) => `<tr><td style="${td}text-align:left;">${escHtml(fmtDate(r.data))}</td>${ACQUA_COLONNE.map(c => cella(r, i, c)).join('')}
+    <td style="${td}"><button class="btn btn-ghost btn-sm btn-icon" title="Elimina questa analisi" onclick="eliminaAnalisiAcqua(${clienteId},'${escJsAttr(modello)}','${escJsAttr(seriale)}',${i},${daRicerca})">🗑</button></td></tr>`).join('');
+  document.getElementById('modalIntCliBody').innerHTML = `<div style="padding:10px 12px;"><button class="btn btn-ghost btn-sm" onclick="openStoricoStrumento(${clienteId},'${escJsAttr(modello)}','${escJsAttr(seriale)}',${daRicerca})">← Storico interventi</button></div>` + (lista.length
+    ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.85rem;"><thead><tr style="background:var(--surface2);">
+        <th style="${td}text-align:left;">Data</th>${ACQUA_COLONNE.map(c => `<th style="${td}">${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${righe}</tbody></table></div>
+        <p style="padding:8px 12px;font-size:.8rem;color:var(--text-muted);">Ultime ${ACQUA_MAX_ANALISI} analisi, dalla più vecchia alla più recente; ▲▼ = variazione rispetto alla precedente.</p>`
+    : '<div class="empty-state" style="padding:40px;"><div class="icon">💧</div><p>Nessuna analisi salvata per questo strumento.</p></div>');
+  openModal('modalInterventiCliente');
+}
+
+function eliminaAnalisiAcqua(clienteId, modello, seriale, i, daRicerca) {
+  const st = _trovaStrumento(clienteId, modello, seriale);
+  if (!st || !st.analisiAcqua || !st.analisiAcqua[i] || !confirm('Eliminare questa analisi dell\'acqua?')) return;
+  st.analisiAcqua.splice(i, 1);
+  DB.save();
+  openAnalisiAcqua(clienteId, modello, seriale, daRicerca);
+}
+
 function _acquaStato() {
   const { config, misure } = _acqua, vuoto = 'Trascina qui il file o clicca per sceglierlo';
   acquaEl('stato_config').textContent = config ? `✅ Letto, file del ${fmtDate(config.data)}` : vuoto;
@@ -11738,6 +11821,7 @@ function _acquaStato() {
   const f = config || misure;
   acquaEl('info').textContent = f ? [f.modello, f.seriale && 'matricola ' + f.seriale, config && config.valori.co2 != null && `CO2 impostata nel CLX ${config.valori.co2} ppm`].filter(Boolean).join(' · ') : '';
   const fabbrica = config && Object.entries(ACQUA_FABBRICA).every(([k, v]) => config.valori[k] === v);
+  _acquaStrumenti();
   acquaEl('avviso').textContent = fabbrica ? '⚠️ La configurazione ha i valori di fabbrica del CLX, non l\'analisi dell\'acqua di questo sito: controllali.' : '';
 }
 
