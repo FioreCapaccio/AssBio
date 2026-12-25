@@ -3981,7 +3981,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.80 • 17 dic 2026';
+const APP_VERSION = '2.10.81 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -7440,6 +7440,7 @@ const SUPABASE = {
   async _syncTableUp(table, records, userId, nowLocal) {
     const sb = this.getClient();
     const localIds = new Set((records || []).map(r => r.id));
+    const riepilogo = { caricati: 0, cancellati: 0, estranei: 0 };
 
     if (records && records.length) {
       // Si caricano solo i record nuovi o modificati rispetto all'ultimo upload di questa
@@ -7456,6 +7457,7 @@ const SUPABASE = {
         if (error) throw new Error(`Errore upsert ${table}: ${error.message}`);
         batch.forEach(b => firme.set(b.row.id, b.f));
       }
+      riepilogo.caricati = daCaricare.length;
       console.log(`[Supabase] Uploaded ${daCaricare.length}/${records.length} records to ${table}`);
     }
 
@@ -7470,26 +7472,57 @@ const SUPABASE = {
     // intere mai scaricate, e l'altro dispositivo si allineerebbe al vuoto.
     if (!this._haMaiScaricato()) {
       console.log(`[Supabase] Deletion skip per ${table}: dispositivo mai allineato col cloud (nessun download completato).`);
-      return;
+      return riepilogo;
     }
+    // BUG FIX (perdita dati tra dispositivi): un id presente sul cloud ma non in locale NON è
+    // per forza un record cancellato qui: può averlo creato un altro dispositivo (Mac/iPad/Windows)
+    // dopo l'ultimo download di questo. Cancellarlo faceva sparire dal cloud il lavoro dell'altro.
+    // Si cancellano quindi solo gli id che questo dispositivo CONOSCEVA (scaricati o caricati da
+    // lui); gli altri sono "estranei": restano sul cloud e vengono scaricati (vedi syncUp).
+    // noti === null = archivio allineato prima di questa regola: si comporta come prima, una volta.
+    const noti = this._idNoti(table);
     const PAGE_IDS = 1000;
     let idsToDelete = [];
+    const idsCloud = [];
+    let lettoOk = true;
     for (let from = 0; ; from += PAGE_IDS) {
       const { data: cloudIdRows, error: idsErr } = await sb.from(table).select('id').eq('user_id', userId).range(from, from + PAGE_IDS - 1);
       if (idsErr) {
         console.warn(`[Supabase] Errore lettura id cloud per ${table}:`, idsErr.message);
-        idsToDelete = [];
+        idsToDelete = []; lettoOk = false;
         break;
       }
       const rows = cloudIdRows || [];
-      idsToDelete.push(...rows.map(r => r.id).filter(id => !localIds.has(id)));
+      rows.forEach(r => idsCloud.push(r.id));
       if (rows.length < PAGE_IDS) break;
     }
+    if (lettoOk) {
+      for (const id of idsCloud) {
+        if (localIds.has(id)) continue;
+        if (noti && !noti.has(id)) riepilogo.estranei++; else idsToDelete.push(id);
+      }
+    }
+    let cancellatiOk = true;
     if (idsToDelete.length) {
       const { error: delErr } = await sb.from(table).delete().eq('user_id', userId).in('id', idsToDelete);
-      if (delErr) console.warn(`[Supabase] Errore cancellazione ${table}:`, delErr.message);
-      else console.log(`[Supabase] Rimossi ${idsToDelete.length} record cancellati da ${table}`);
+      if (delErr) { console.warn(`[Supabase] Errore cancellazione ${table}:`, delErr.message); cancellatiOk = false; }
+      else { riepilogo.cancellati = idsToDelete.length; console.log(`[Supabase] Rimossi ${idsToDelete.length} record cancellati da ${table}`); }
     }
+    if (lettoOk && cancellatiOk) {
+      // noti = ciò che conoscevo + ciò che ho appena caricato; gli estranei restano fuori.
+      const nuovi = noti ? new Set(noti) : new Set(idsCloud);
+      localIds.forEach(id => nuovi.add(id));
+      idsToDelete.forEach(id => nuovi.delete(id));
+      this._salvaIdNoti(table, nuovi);
+    }
+    return riepilogo;
+  },
+
+  _idNoti(table) {
+    try { const v = localStorage.getItem('ivd_idnoti_' + table); return v === null ? null : new Set(JSON.parse(v)); } catch (e) { return null; }
+  },
+  _salvaIdNoti(table, ids) {
+    try { localStorage.setItem('ivd_idnoti_' + table, JSON.stringify([...ids])); } catch (e) {}
   },
 
   // Upload verso il cloud "single-flight" con coda finale (trailing). Prima DB.save() lanciava
@@ -7567,8 +7600,10 @@ const SUPABASE = {
       const sb = this.getClient();
       const entities = { clienti: DB.clienti, interventi: DB.interventi, ricambi: DB.ricambi, fornitori: DB.fornitori, bolle: DB.bolle, ordini: DB.ordini, inventari: DB.inventari };
 
+      const tot = { caricati: 0, cancellati: 0, estranei: 0 };
+      const somma = r => { if (r) { tot.caricati += r.caricati; tot.cancellati += r.cancellati; tot.estranei += r.estranei; } };
       for (const [table, records] of Object.entries(entities)) {
-        await this._syncTableUp(table, records, userId, nowLocal);
+        somma(await this._syncTableUp(table, records, userId, nowLocal));
       }
 
       // Appuntamenti: tabella introdotta dopo le altre, va creata una tantum su Supabase
@@ -7578,7 +7613,7 @@ const SUPABASE = {
       // isolamento, il throw interromperebbe l'intero syncUp() e nessun altro archivio
       // (clienti, interventi, ...) verrebbe più sincronizzato finché la tabella non esiste.
       try {
-        await this._syncTableUp('appuntamenti', DB.appuntamenti, userId, nowLocal);
+        somma(await this._syncTableUp('appuntamenti', DB.appuntamenti, userId, nowLocal));
       } catch (e) {
         console.warn('[Supabase] Sync appuntamenti non riuscito (tabella non ancora creata su Supabase?):', e.message);
         mostraToast('⚠️ Appuntamenti non sincronizzati: la tabella "appuntamenti" non esiste ancora su Supabase.', 'warning');
@@ -7591,6 +7626,15 @@ const SUPABASE = {
       // SQL esterno (mai verificabile da qui) rischiava di lasciare last_update congelato
       // se il trigger non era stato creato — la causa esatta del "database già aggiornato"
       // riportato dall'utente anche dopo un salvataggio reale.
+      // Nulla da pubblicare (stesse righe, stesse impostazioni): NON si aggiorna last_update.
+      // Prima ogni salvataggio a vuoto (es. uscita dall'app) lo faceva avanzare e gli altri
+      // dispositivi non scaricavano più le novità arrivate nel frattempo.
+      const cfgFirma = JSON.stringify([DB._nextId, DB.opzioni]);
+      if (!tot.caricati && !tot.cancellati && localStorage.getItem('ivd_cfg_firma') === cfgFirma) {
+        if ((DB._saveCounter || 0) === salvataggiAllAvvio) localStorage.removeItem('ivd_dirty');
+        if (tot.estranei) setTimeout(() => this.syncDown(), 500);
+        return true;
+      }
       const { error: cfgErr } = await sb.from('user_config').upsert(
         { user_id: userId, email: this.currentUser, next_id: DB._nextId, opzioni: DB.opzioni, last_update: nowLocal },
         { onConflict: 'user_id', ignoreDuplicates: false }
@@ -7602,7 +7646,11 @@ const SUPABASE = {
       // mostrato, così il problema (spesso una policy RLS mancante) è diagnosticabile.
       if (cfgErr) throw new Error(`Errore upsert user_config: ${cfgErr.message}`);
 
-      localStorage.setItem('ivd_last_sync', nowLocal);
+      localStorage.setItem('ivd_cfg_firma', cfgFirma);
+      // Se sul cloud ci sono record di altri dispositivi non ancora scaricati, last_update locale
+      // NON avanza: così il download che parte subito dopo li trova "più recenti" e li porta qui.
+      if (!tot.estranei) localStorage.setItem('ivd_last_sync', nowLocal);
+      else setTimeout(() => this.syncDown(), 500);
       // Azzera "da sincronizzare" SOLO se nessun salvataggio è arrivato durante l'upload:
       // altrimenti quelle modifiche non erano incluse e verrebbero date per caricate.
       if ((DB._saveCounter || 0) === salvataggiAllAvvio) localStorage.removeItem('ivd_dirty');
@@ -7778,6 +7826,7 @@ const SUPABASE = {
         }
 
         DB[tbl] = records;
+        this._salvaIdNoti(tbl, new Set(res.righe.map(r => r && r.id)));
         localStorage.setItem(`ivd_${tbl}`, JSON.stringify(this._cacheLeggera(tbl, records)));
         if (!this._haMaiScaricato()) localStorage.setItem('ivd_sync_downloaded', '1');
         okCount++;
@@ -7792,6 +7841,7 @@ const SUPABASE = {
         });
       }
       if (cloudCfg.opzioni) DB.opzioni = cloudCfg.opzioni;
+      localStorage.setItem('ivd_cfg_firma', JSON.stringify([DB._nextId, DB.opzioni]));
       localStorage.setItem('ivd_last_sync', cloudCfg.last_update);
 
       if (okCount === 0) { mostraToast('❌ Nessun dato trovato su Supabase.', 'danger'); return false; }
