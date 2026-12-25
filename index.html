@@ -3989,7 +3989,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.83 • 17 dic 2026';
+const APP_VERSION = '2.10.84 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -8939,7 +8939,7 @@ function renderClienti() {
         <div class="action-btns">
           <button class="btn btn-ghost btn-sm btn-icon" onclick="openClienteModal(${c.id})" title="Modifica cliente">✏️</button>
           <button class="btn btn-ghost btn-sm btn-icon" onclick="nuovoInterventoPerCliente(${c.id})" title="Nuovo intervento">➕</button>
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="acquaDaCliente(${c.id})" title="Analisi dell'acqua">💧</button>
+          ${(c.analisiAcqua || []).length ? `<button class="btn btn-ghost btn-sm btn-icon" onclick="openAnalisiAcqua(${c.id})" title="Analisi dell'acqua salvate (${c.analisiAcqua.length})">💧</button>` : ''}
           <button class="btn btn-ghost btn-sm btn-icon" onclick="eliminaCliente(${c.id})" title="Elimina">🗑️</button>
         </div>
       </td>
