@@ -912,6 +912,12 @@
     ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
     * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 
+    /* fotocamera RM: i tasti Scatta/Fatto restano sempre visibili, scorre solo l'immagine (telefono in orizzontale incluso) */
+    #modalRMCamera .modal { display: flex; flex-direction: column; max-height: 96vh; overflow: hidden; }
+    #modalRMCamera .modal-body { overflow-y: auto; min-height: 0; }
+    #modalRMCamera .modal-header, #modalRMCamera .modal-footer { flex: none; }
+    #modalRMCamera #rmVideo { max-height: 50vh; }
+    @media (max-height: 500px) { #modalRMCamera .modal-header { padding: 8px 16px; } #modalRMCamera .modal-body { padding: 8px 16px; } #modalRMCamera .modal-footer { padding: 8px 16px; } #modalRMCamera #rmVideo { max-height: 48vh; } }
     /* TELEFONO (es. Redmi Note 11S: ~393 px): intestazione compatta, finestre a tutto schermo */
     @media (max-width: 600px) {
       header { padding: 0 8px; }
@@ -4045,7 +4051,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.88 • 17 dic 2026';
+const APP_VERSION = '2.10.89 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
