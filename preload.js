@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld('merckPortal', {
   compilaForm: (valori, atteso) => ipcRenderer.invoke('merck:compilaForm', valori, atteso),
   selezionaFoto: () => ipcRenderer.invoke('merck:selezionaFoto'),
   analizzaFoto: (percorsi) => ipcRenderer.invoke('merck:analizzaFoto', percorsi),
+  permessoFotocamera: () => ipcRenderer.invoke('merck:permessoFotocamera'),
+  salvaFotoScattata: (bytes) => ipcRenderer.invoke('merck:salvaFotoScattata', bytes),
   onOcrProgresso: (cb) => ipcRenderer.on('merck:ocrProgresso', (ev, prog) => cb(prog)),
   // Diagnostica live del tentativo di autofill in corso (vedi merckInviaDiagnostica in
   // main.js): solo testo descrittivo dell'esito, mai credenziali. Permette di vedere cosa

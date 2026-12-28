@@ -2420,6 +2420,7 @@
     <div class="modal-body">
       <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
         <button class="btn btn-primary" onclick="rmSelezionaFoto()">📷 Seleziona foto</button>
+        <button class="btn btn-primary" id="rmBtnScatta" onclick="rmScatta()" style="display:none;">📸 Scatta foto</button>
         <button class="btn btn-primary" onclick="rmAnalizza()" id="rmBtnAnalizza" disabled>🔍 Analizza</button>
         <span id="rmStatoFoto" style="color:var(--text-muted); font-size:.85rem;"></span>
         <span id="rmProgresso" style="color:var(--text-muted); font-size:.85rem;" aria-live="polite"></span>
@@ -2435,6 +2436,24 @@
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="rmApriPortale()">🌐 Apri portale Merck</button>
       <button class="btn btn-primary" onclick="rmCompila()">📋 Compila form Merck</button>
+    </div>
+  </div>
+</div>
+
+<!-- Fotocamera per le foto del display CLX (sopra la finestra della routine) -->
+<div class="modal-overlay" id="modalRMCamera">
+  <div class="modal" style="max-width:min(900px, 95vw);">
+    <div class="modal-header">
+      <h3>Scatta le foto del display CLX</h3>
+      <button class="modal-close" onclick="rmChiudiFotocamera()" aria-label="Chiudi">✕</button>
+    </div>
+    <div class="modal-body" style="text-align:center;">
+      <video id="rmVideo" playsinline muted style="width:100%; max-height:62vh; background:#000; border-radius:8px;"></video>
+      <p id="rmContaScatti" style="margin:8px 0 0; color:var(--text-muted); font-size:.85rem;" aria-live="polite"></p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" id="rmBtnScatto" onclick="rmScatto()">📸 Scatta</button>
+      <button class="btn btn-ghost" onclick="rmChiudiFotocamera()">✔ Fatto</button>
     </div>
   </div>
 </div>
@@ -3989,7 +4008,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.84 • 17 dic 2026';
+const APP_VERSION = '2.10.85 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -11470,6 +11489,7 @@ function rmApri(idDaElenco) {
   document.getElementById('rmStatoFoto').textContent = salvato && !proprio
     ? `Esiste una routine salvata per ${salvato.wo} / ${salvato.matricola}, diversa da questo intervento: non mostrata.`
     : _rmTestoStato(proprio);
+  rmMostraTastoFotocamera();
   openModal('modalRM');
 }
 
@@ -11516,6 +11536,64 @@ async function rmSelezionaFoto() {
     im.title = f.nome;
     cont.appendChild(im);
   });
+}
+
+// ---- Fotocamera: il tasto c'è solo se il computer ne ha una ----
+const RM_MAX_FOTO = 20;
+let _rmStream = null;
+
+function rmMostraTastoFotocamera() {
+  const btn = document.getElementById('rmBtnScatta');
+  btn.style.display = 'none';
+  if (!(window.merckPortal && window.merckPortal.salvaFotoScattata && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices)) return;
+  navigator.mediaDevices.enumerateDevices().then(d => { if (d.some(x => x.kind === 'videoinput')) btn.style.display = ''; }).catch(() => {});
+}
+
+function _rmAggiungiFoto(f) {
+  if (document.getElementById('rmRisultati').style.display !== 'none') rmReset(); // nuova lettura: si riparte dalle foto nuove
+  _rmPercorsi.push(f.percorso);
+  document.getElementById('rmStatoFoto').textContent = `${_rmPercorsi.length} foto selezionate`;
+  document.getElementById('rmBtnAnalizza').disabled = false;
+  const im = document.createElement('img');
+  im.src = f.thumb; im.style.cssText = 'height:60px; border-radius:6px; border:1px solid var(--border);';
+  im.title = f.nome;
+  document.getElementById('rmMiniature').appendChild(im);
+}
+
+async function rmScatta() {
+  if (!await window.merckPortal.permessoFotocamera()) { mostraToast('Accesso alla fotocamera negato: abilitalo in Impostazioni di Sistema > Privacy e sicurezza > Fotocamera.', 'warning'); return; }
+  try {
+    _rmStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });
+  } catch (e) { mostraToast('Fotocamera non disponibile: ' + (e.message || e.name), 'warning'); return; }
+  const v = document.getElementById('rmVideo');
+  v.srcObject = _rmStream;
+  await v.play().catch(() => {});
+  document.getElementById('rmContaScatti').textContent = _rmPercorsi.length ? `${_rmPercorsi.length} foto già nell'elenco` : '';
+  openModal('modalRMCamera');
+}
+
+async function rmScatto() {
+  const v = document.getElementById('rmVideo'), btn = document.getElementById('rmBtnScatto');
+  if (_rmPercorsi.length >= RM_MAX_FOTO) { mostraToast(`Massimo ${RM_MAX_FOTO} foto.`, 'warning'); return; }
+  if (!v.videoWidth) { mostraToast('La fotocamera non è ancora pronta.', 'warning'); return; }
+  btn.disabled = true;
+  try {
+    const c = document.createElement('canvas');
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+    const res = await window.merckPortal.salvaFotoScattata(new Uint8Array(await blob.arrayBuffer()));
+    if (!res.ok) { mostraToast(res.errore || 'Foto non salvata.', 'danger'); return; }
+    _rmAggiungiFoto(res.foto);
+    document.getElementById('rmContaScatti').textContent = `${_rmPercorsi.length} foto scattate`;
+  } finally { btn.disabled = false; }
+}
+
+function rmChiudiFotocamera() {
+  if (_rmStream) _rmStream.getTracks().forEach(t => t.stop());
+  _rmStream = null;
+  document.getElementById('rmVideo').srcObject = null;
+  closeModal('modalRMCamera');
 }
 
 async function rmAnalizza() {

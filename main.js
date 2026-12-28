@@ -1175,6 +1175,33 @@ function registraCanaliMerck() {
     return { ok: true, foto };
   });
 
+  // Fotocamera: su macOS il permesso di sistema si chiede una volta sola (altrove non serve).
+  ipcMain.handle('merck:permessoFotocamera', async () => {
+    if (process.platform !== 'darwin') return true;
+    const { systemPreferences } = require('electron');
+    const stato = systemPreferences.getMediaAccessStatus('camera');
+    if (stato === 'granted') return true;
+    return stato === 'not-determined' ? systemPreferences.askForMediaAccess('camera') : false;
+  });
+
+  // Foto scattata con la fotocamera: si salva in una cartella temporanea (restano 24 ore, poi si
+  // cancellano) e da lì si legge come le altre. Non esce dal computer.
+  ipcMain.handle('merck:salvaFotoScattata', async (event, bytes) => {
+    const buf = Buffer.from(bytes || []);
+    if (buf.length < 1000 || buf.length > 40e6 || buf[0] !== 0xFF || buf[1] !== 0xD8) return { ok: false, errore: 'Immagine non valida.' };
+    const dir = path.join(app.getPath('temp'), 'assbio-rm-foto');
+    await fsp.mkdir(dir, { recursive: true });
+    for (const f of await fsp.readdir(dir).catch(() => [])) {
+      const p = path.join(dir, f);
+      if (Date.now() - (await fsp.stat(p).catch(() => ({ mtimeMs: Date.now() }))).mtimeMs > 864e5) await fsp.unlink(p).catch(() => {});
+    }
+    const percorso = path.join(dir, `scatto-${Date.now()}.jpg`);
+    await fsp.writeFile(percorso, buf);
+    let thumb = '';
+    try { thumb = await (await rmOcr.decodifica(percorso)).resize(require('jimp').AUTO, 120).getBase64Async('image/jpeg'); } catch (e) { /* miniatura non critica */ }
+    return { ok: true, foto: { percorso, nome: path.basename(percorso), thumb } };
+  });
+
   // Lettura delle foto del display CLX (vedi lib/rm-ocr.js).
   ipcMain.handle('merck:analizzaFoto', async (event, percorsi) => {
     if (!Array.isArray(percorsi) || !percorsi.length) return { ok: false, errore: 'Nessun percorso.' };
@@ -1315,11 +1342,17 @@ app.on('web-contents-created', (event, contents) => {
   // Nessun permesso del browser è necessario (niente notifiche, media, geolocalizzazione,
   // clipboard di sistema...): nega tutto di default. Senza handler, Electron APPROVEREBBE
   // tutte le richieste di permessi.
-  contents.session.setPermissionRequestHandler((wc, permission, callback) => {
+  // Unica eccezione: la fotocamera (solo video, niente microfono) per scattare le foto del
+  // display CLX, chiesta dalla pagina dell'app stessa e da nessun'altra.
+  const paginaApp = u => String(u || '').startsWith(APP_URL.split('#')[0]);
+  contents.session.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const soloVideo = permission === 'media' && (details.mediaTypes || []).length === 1 && details.mediaTypes[0] === 'video';
+    if (soloVideo && paginaApp(details.requestingUrl)) return callback(true);
     console.warn(`[Sicurezza] Permesso richiesto e negato: ${permission}`);
     return callback(false);
   });
-  contents.session.setPermissionCheckHandler(() => false);
+  contents.session.setPermissionCheckHandler((wc, permission, origin, details) =>
+    permission === 'media' && details.mediaType === 'video' && paginaApp(details.requestingUrl));
 });
 
 // ============================================================================
