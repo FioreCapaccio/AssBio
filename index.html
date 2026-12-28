@@ -4010,7 +4010,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.86 • 17 dic 2026';
+const APP_VERSION = '2.10.87 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -11564,11 +11564,15 @@ function _rmAggiungiFoto(f) {
 }
 
 async function rmScatta() {
-  if (!window.merckPortal) { document.getElementById('rmFileCamera').click(); return; }
-  if (!await window.merckPortal.permessoFotocamera()) { mostraToast('Accesso alla fotocamera negato: abilitalo in Impostazioni di Sistema > Privacy e sicurezza > Fotocamera.', 'warning'); return; }
+  const daFile = () => document.getElementById('rmFileCamera').click(); // ripiego: fotocamera di sistema, una foto per volta
+  if (!window.merckPortal && !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { daFile(); return; }
+  if (window.merckPortal && !await window.merckPortal.permessoFotocamera()) { mostraToast('Accesso alla fotocamera negato: abilitalo in Impostazioni di Sistema > Privacy e sicurezza > Fotocamera.', 'warning'); return; }
   try {
     _rmStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });
-  } catch (e) { mostraToast('Fotocamera non disponibile: ' + (e.message || e.name), 'warning'); return; }
+  } catch (e) {
+    if (!window.merckPortal) { mostraToast('Fotocamera continua non disponibile: uso quella di sistema (una foto per volta).', 'warning'); daFile(); return; }
+    mostraToast('Fotocamera non disponibile: ' + (e.message || e.name), 'warning'); return;
+  }
   const v = document.getElementById('rmVideo');
   v.srcObject = _rmStream;
   await v.play().catch(() => {});
@@ -11586,9 +11590,11 @@ async function rmScatto() {
     c.width = v.videoWidth; c.height = v.videoHeight;
     c.getContext('2d').drawImage(v, 0, 0);
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
-    const res = await window.merckPortal.salvaFotoScattata(new Uint8Array(await blob.arrayBuffer()));
-    if (!res.ok) { mostraToast(res.errore || 'Foto non salvata.', 'danger'); return; }
-    _rmAggiungiFoto(res.foto);
+    if (window.merckPortal) {
+      const res = await window.merckPortal.salvaFotoScattata(new Uint8Array(await blob.arrayBuffer()));
+      if (!res.ok) { mostraToast(res.errore || 'Foto non salvata.', 'danger'); return; }
+      _rmAggiungiFoto(res.foto);
+    } else rmFileScelti([new File([blob], `clx-${Date.now()}.jpg`, { type: 'image/jpeg' })], true); // iPad: resta in memoria
     document.getElementById('rmContaScatti').textContent = `${_rmPercorsi.length} foto scattate`;
   } finally { btn.disabled = false; }
 }
