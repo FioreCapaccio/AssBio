@@ -2421,6 +2421,8 @@
       <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
         <button class="btn btn-primary" onclick="rmSelezionaFoto()">📷 Seleziona foto</button>
         <button class="btn btn-primary" id="rmBtnScatta" onclick="rmScatta()" style="display:none;">📸 Scatta foto</button>
+        <input type="file" id="rmFileLibreria" accept="image/*" multiple hidden onchange="rmFileScelti(this.files, false); this.value=''">
+        <input type="file" id="rmFileCamera" accept="image/*" capture="environment" hidden onchange="rmFileScelti(this.files, true); this.value=''">
         <button class="btn btn-primary" onclick="rmAnalizza()" id="rmBtnAnalizza" disabled>🔍 Analizza</button>
         <span id="rmStatoFoto" style="color:var(--text-muted); font-size:.85rem;"></span>
         <span id="rmProgresso" style="color:var(--text-muted); font-size:.85rem;" aria-live="polite"></span>
@@ -4008,7 +4010,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.85 • 17 dic 2026';
+const APP_VERSION = '2.10.86 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -11521,7 +11523,7 @@ function rmReset() {
 }
 
 async function rmSelezionaFoto() {
-  if (!window.merckPortal) { mostraToast('Disponibile solo nell\'app desktop.', 'warning'); return; }
+  if (!window.merckPortal) { document.getElementById('rmFileLibreria').click(); return; } // iPad/browser: scelta dalla libreria
   const res = await window.merckPortal.selezionaFoto();
   if (!res || !res.ok) return;
   rmReset();
@@ -11545,6 +11547,7 @@ let _rmStream = null;
 function rmMostraTastoFotocamera() {
   const btn = document.getElementById('rmBtnScatta');
   btn.style.display = 'none';
+  if (!window.merckPortal) { btn.style.display = ''; return; } // iPad/browser: scatta con la fotocamera del dispositivo
   if (!(window.merckPortal && window.merckPortal.salvaFotoScattata && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices)) return;
   navigator.mediaDevices.enumerateDevices().then(d => { if (d.some(x => x.kind === 'videoinput')) btn.style.display = ''; }).catch(() => {});
 }
@@ -11561,6 +11564,7 @@ function _rmAggiungiFoto(f) {
 }
 
 async function rmScatta() {
+  if (!window.merckPortal) { document.getElementById('rmFileCamera').click(); return; }
   if (!await window.merckPortal.permessoFotocamera()) { mostraToast('Accesso alla fotocamera negato: abilitalo in Impostazioni di Sistema > Privacy e sicurezza > Fotocamera.', 'warning'); return; }
   try {
     _rmStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });
@@ -11596,6 +11600,41 @@ function rmChiudiFotocamera() {
   closeModal('modalRMCamera');
 }
 
+// iPad/browser: le foto restano in memoria come File e si leggono qui con tesseract.js (nessun invio a server)
+function rmFileScelti(files, aggiungi) {
+  const nuovi = [...files];
+  if (!nuovi.length) return;
+  if (!aggiungi || document.getElementById('rmRisultati').style.display !== 'none') rmReset();
+  for (const f of nuovi) {
+    if (_rmPercorsi.length >= RM_MAX_FOTO) { mostraToast(`Massimo ${RM_MAX_FOTO} foto.`, 'warning'); break; }
+    _rmPercorsi.push(f);
+    const im = document.createElement('img');
+    im.src = URL.createObjectURL(f); im.style.cssText = 'height:60px; border-radius:6px; border:1px solid var(--border);';
+    im.onload = () => URL.revokeObjectURL(im.src);
+    document.getElementById('rmMiniature').appendChild(im);
+  }
+  document.getElementById('rmStatoFoto').textContent = `${_rmPercorsi.length} foto selezionate`;
+  document.getElementById('rmBtnAnalizza').disabled = !_rmPercorsi.length;
+}
+
+let _rmOcrWebPronto = null;
+// ocr.js e rm-misure.js sono moduli Node con molti nomi globali (lev, norm, put…): si eseguono isolati,
+// altrimenti sovrascriverebbero funzioni dell'app o darebbero errore di nomi doppi.
+async function _rmModulo(src, require) {
+  const m = { exports: {} };
+  new Function('module', 'require', await (await fetch(src)).text())(m, require);
+  return m.exports;
+}
+function _rmCaricaOcrWeb() {
+  const script = src => new Promise((ok, ko) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => ko(new Error('File mancante: ' + src)); document.head.appendChild(t); });
+  return _rmOcrWebPronto || (_rmOcrWebPronto = (async () => {
+    window.ocrCLX = await _rmModulo('lib/ocr.js');
+    window.rmMisure = await _rmModulo('lib/rm-misure.js', () => window.ocrCLX);
+    await script('vendor/tesseract/tesseract.min.js');
+    await script('lib/rm-ocr-web.js');
+  })().catch(e => { _rmOcrWebPronto = null; throw e; }));
+}
+
 async function rmAnalizza() {
   if (!_rmPercorsi.length) return;
   const gia = (DB.interventi.find(x => x.id === _rm.id) || {}).rmMerck;
@@ -11604,12 +11643,15 @@ async function rmAnalizza() {
   const btn = document.getElementById('rmBtnAnalizza');
   btn.disabled = true;
   prog.textContent = 'OCR in corso...';
-  if (!_rmAscolta && window.merckPortal.onOcrProgresso) {
+  if (!_rmAscolta && window.merckPortal && window.merckPortal.onOcrProgresso) {
     _rmAscolta = true;
     window.merckPortal.onOcrProgresso(p => { prog.textContent = `Lettura foto ${p.i}/${p.tot}...`; });
   }
   const giro = _rmGiro;
-  const res = await window.merckPortal.analizzaFoto(_rmPercorsi).catch(e => ({ ok: false, errore: e.message || String(e) }));
+  const fine = e => ({ ok: false, errore: e.message || String(e) });
+  const res = window.merckPortal
+    ? await window.merckPortal.analizzaFoto(_rmPercorsi).catch(fine)
+    : await _rmCaricaOcrWeb().then(() => window.rmOcrWeb.analizza(_rmPercorsi, (i, tot) => { prog.textContent = `Lettura foto ${i}/${tot}… (può richiedere un minuto per foto)`; })).catch(fine);
   if (giro !== _rmGiro) return;
   btn.disabled = false;
   prog.textContent = '';
