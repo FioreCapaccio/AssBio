@@ -912,6 +912,41 @@
     ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
     * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 
+    /* TELEFONO (es. Redmi Note 11S: ~393 px): intestazione compatta, finestre a tutto schermo */
+    @media (max-width: 600px) {
+      header { padding: 0 8px; }
+      .header-left { gap: 6px; }
+      .header-subtitle, #hdrDate { display: none; }
+      .header-title { font-size: 0.72rem; max-width: 92px; white-space: normal; line-height: 1.1; }
+      .header-right { flex: 1; min-width: 0; gap: 6px; justify-content: flex-end; }
+      .search-global-wrap { flex: 1; min-width: 0; width: auto; margin-right: 0; }
+      .search-global-wrap input { width: 100%; min-width: 0; box-sizing: border-box; }
+      main { padding: 10px; }
+      .modal-overlay { padding: 6px; align-items: flex-start; }
+      .modal, .modal.modal-lg { max-height: 96vh; max-width: 100%; }
+      .modal-body { padding: 12px; }
+      .modal-footer { flex-wrap: wrap; }
+      .btn { min-height: 38px; }
+      .toolbar { flex-wrap: wrap; }
+      .toolbar-left { flex-wrap: wrap; overflow-x: visible; min-width: 0; }
+      .toolbar-left > *, .toolbar-right > * { min-width: 0; }
+      .search-input { max-width: 100% !important; width: 100% !important; box-sizing: border-box; }
+      .modal, .modal-body, .form-grid, .form-group { min-width: 0; box-sizing: border-box; }
+      .form-grid > *, .modal-body input, .modal-body select, .modal-body textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }
+      .search-bar { flex-wrap: wrap; }
+      /* elenchi (clienti, appuntamenti, interventi, ricambi, fornitori): una scheda per riga invece della tabella larga */
+      .tbl-card thead { display: none; }
+      .tbl-card, .tbl-card tbody, .tbl-card tr, .tbl-card td { display: block; width: auto; box-sizing: border-box; }
+      .tbl-card tr { border: 1px solid var(--border); border-radius: 10px; margin: 8px 0; padding: 6px 10px; }
+      .tbl-card td { border: none !important; padding: 3px 0 !important; display: flex; gap: 10px; justify-content: space-between; align-items: center; text-align: right; min-height: 0; }
+      .tbl-card td::before { content: attr(data-label); font-size: 0.7rem; color: var(--text-muted); text-align: left; flex: 0 0 34%; }
+      .tbl-card td[data-label=""]::before, .tbl-card td[colspan]::before { content: none; }
+      .tbl-card td[colspan] { display: block; text-align: center; }
+      .tbl-card td:empty { display: none; }
+      .tbl-card td:first-child:not([colspan]) { flex-direction: column; align-items: flex-start; text-align: left; gap: 0; }
+      .tbl-card td:first-child::before { content: none; }
+      .tbl-card .action-btns { min-width: 0; flex-wrap: wrap; }
+    }
   </style>
 </head>
 <body>
@@ -4010,7 +4045,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.87 • 17 dic 2026';
+const APP_VERSION = '2.10.88 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -19069,6 +19104,29 @@ document.addEventListener('DOMContentLoaded', () => {
     firmaGenerica.addEventListener('touchend', _stopFirmaGenerica);
   }
 });
+</script>
+<script>
+// telefono: ogni cella riceve l'intestazione della colonna (serve al CSS "una scheda per riga")
+(function(){
+  var SEL = '#section-clienti .table-wrap table, #appViewLista .table-wrap table, #ivViewLista .table-wrap table, #section-ricambi .table-wrap table, #section-fornitori .table-wrap table';
+  var prog = false;
+  function tagga() {
+    prog = false;
+    document.querySelectorAll(SEL).forEach(function(t){
+      t.classList.add('tbl-card');
+      var heads = Array.prototype.map.call(t.querySelectorAll('thead th'), function(h){ return h.textContent.trim(); });
+      t.querySelectorAll('tbody tr').forEach(function(tr){
+        Array.prototype.forEach.call(tr.children, function(td, i){
+          if (td.colSpan > 1 || td.hasAttribute('data-label')) return;
+          td.setAttribute('data-label', heads[i] || '');
+        });
+      });
+    });
+  }
+  new MutationObserver(function(){ if (!prog) { prog = true; requestAnimationFrame(tagga); } })
+    .observe(document.body, { childList: true, subtree: true });
+  tagga();
+})();
 </script>
 </body>
 </html>
