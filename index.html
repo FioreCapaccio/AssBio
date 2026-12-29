@@ -917,6 +917,14 @@
     #modalRMCamera .modal-body { overflow-y: auto; min-height: 0; }
     #modalRMCamera .modal-header, #modalRMCamera .modal-footer { flex: none; }
     #modalRMCamera #rmVideo { max-height: 50vh; }
+    #modalRMCamera .modal-footer { gap: 10px; justify-content: center; }
+    #modalRMCamera #rmBtnScatto { flex: 1 1 auto; max-width: 420px; min-height: 64px; font-size: 1.25rem; font-weight: 700; border-radius: 32px; }
+    #modalRMCamera #rmBtnScatto:active { transform: scale(0.96); }
+    #modalRMCamera #rmBtnFatto { min-height: 64px; font-size: 1rem; }
+    #rmFlash.lampo { animation: rmLampo 0.3s ease-out; }
+    @keyframes rmLampo { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+    #rmContaScatti.conferma { animation: rmConta 0.4s ease-out; color: var(--success, #16a34a) !important; font-weight: 700; }
+    @keyframes rmConta { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
     @media (max-height: 500px) { #modalRMCamera .modal-header { padding: 8px 16px; } #modalRMCamera .modal-body { padding: 8px 16px; } #modalRMCamera .modal-footer { padding: 8px 16px; } #modalRMCamera #rmVideo { max-height: 48vh; } }
     /* TELEFONO (es. Redmi Note 11S: ~393 px): intestazione compatta, finestre a tutto schermo */
     @media (max-width: 600px) {
@@ -2491,12 +2499,15 @@
       <button class="modal-close" onclick="rmChiudiFotocamera()" aria-label="Chiudi">✕</button>
     </div>
     <div class="modal-body" style="text-align:center;">
-      <video id="rmVideo" playsinline muted style="width:100%; max-height:62vh; background:#000; border-radius:8px;"></video>
+      <div style="position:relative;">
+        <video id="rmVideo" playsinline muted style="width:100%; max-height:62vh; background:#000; border-radius:8px; display:block;"></video>
+        <div id="rmFlash" style="position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; border-radius:8px;"></div>
+      </div>
       <p id="rmContaScatti" style="margin:8px 0 0; color:var(--text-muted); font-size:.85rem;" aria-live="polite"></p>
     </div>
     <div class="modal-footer">
       <button class="btn btn-primary" id="rmBtnScatto" onclick="rmScatto()">📸 Scatta</button>
-      <button class="btn btn-ghost" onclick="rmChiudiFotocamera()">✔ Fatto</button>
+      <button class="btn btn-ghost" id="rmBtnFatto" onclick="rmChiudiFotocamera()">✔ Fatto</button>
     </div>
   </div>
 </div>
@@ -4051,7 +4062,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.89 • 17 dic 2026';
+const APP_VERSION = '2.10.90 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -11636,7 +11647,10 @@ async function rmScatto() {
       if (!res.ok) { mostraToast(res.errore || 'Foto non salvata.', 'danger'); return; }
       _rmAggiungiFoto(res.foto);
     } else rmFileScelti([new File([blob], `clx-${Date.now()}.jpg`, { type: 'image/jpeg' })], true); // iPad: resta in memoria
-    document.getElementById('rmContaScatti').textContent = `${_rmPercorsi.length} foto scattate`;
+    document.getElementById('rmContaScatti').textContent = `✔ ${_rmPercorsi.length} ${_rmPercorsi.length === 1 ? 'foto scattata' : 'foto scattate'}`;
+    // conferma visiva (lampo sull'immagine, contatore che pulsa) e, dove c'è, una vibrazione breve
+    [['rmFlash', 'lampo'], ['rmContaScatti', 'conferma']].forEach(([id, c]) => { const e = document.getElementById(id); e.classList.remove(c); void e.offsetWidth; e.classList.add(c); });
+    if (navigator.vibrate) navigator.vibrate(40);
   } finally { btn.disabled = false; }
 }
 
