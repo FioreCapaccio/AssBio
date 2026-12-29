@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Applicazione locale per la gestione dell'assistenza tecnica IVD, interventi, clienti, ricambi, inventario e bolle.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <!-- CSP non compatibile con file:// protocol - rimosso -->
@@ -928,8 +928,8 @@
     #rmContaScatti.conferma { animation: rmConta 0.4s ease-out; color: var(--success, #16a34a) !important; font-weight: 700; }
     @keyframes rmConta { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
     @media (max-height: 500px) { #modalRMCamera .modal-header { padding: 8px 16px; } #modalRMCamera .modal-body { padding: 8px 16px; } #modalRMCamera .modal-footer { padding: 8px 16px; } #modalRMCamera #rmVideo { max-height: 48vh; } }
-    /* TELEFONO (es. Redmi Note 11S: ~393 px): intestazione compatta, finestre a tutto schermo */
-    @media (max-width: 600px) {
+    /* TELEFONO (es. Redmi Note 11S: ~393 px), anche in orizzontale: intestazione compatta, finestre a tutto schermo */
+    @media (max-width: 600px), (max-height: 500px) {
       header { padding: 0 8px; }
       .header-left { gap: 6px; }
       .header-subtitle, #hdrDate { display: none; }
@@ -946,6 +946,9 @@
       .toolbar { flex-wrap: wrap; }
       .toolbar-left { flex-wrap: wrap; overflow-x: visible; min-width: 0; }
       .toolbar-left > *, .toolbar-right > * { min-width: 0; }
+      .toolbar-left { flex: 1 1 100% !important; }
+      .toolbar-right { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+      body { overflow-x: clip; }
       .search-input { max-width: 100% !important; width: 100% !important; box-sizing: border-box; }
       .modal, .modal-body, .form-grid, .form-group { min-width: 0; box-sizing: border-box; }
       .form-grid > *, .modal-body input, .modal-body select, .modal-body textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }
@@ -963,6 +966,10 @@
       .tbl-card td:first-child::before { content: none; }
       .tbl-card .action-btns { min-width: 0; flex-wrap: wrap; }
     }
+    /* Schermo intero (Android 15+, tacche, barre di sistema): Capacitor passa --safe-area-inset-*, altrimenti env(); su Mac/Windows valgono 0 */
+    :root { --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --sar: var(--safe-area-inset-right, env(safe-area-inset-right, 0px)); --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); --sal: var(--safe-area-inset-left, env(safe-area-inset-left, 0px)); }
+    body { padding: 0 var(--sar) var(--sab) var(--sal); }
+    header { height: calc(48px + var(--sat)); padding-top: var(--sat); }
   </style>
 </head>
 <body>
@@ -4064,7 +4071,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.92 • 17 dic 2026';
+const APP_VERSION = '2.10.93 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
