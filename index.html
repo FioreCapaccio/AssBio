@@ -918,8 +918,10 @@
     #modalRMCamera .modal-header, #modalRMCamera .modal-footer { flex: none; }
     #modalRMCamera #rmVideo { max-height: 50vh; }
     #modalRMCamera .modal-footer { gap: 10px; justify-content: center; }
-    #modalRMCamera #rmBtnScatto { flex: 1 1 auto; max-width: 420px; min-height: 64px; font-size: 1.25rem; font-weight: 700; border-radius: 32px; }
-    #modalRMCamera #rmBtnScatto:active { transform: scale(0.96); }
+    /* otturatore tondo come sull'iPhone: disco bianco con anello, a destra a metà altezza dell'immagine */
+    #rmBtnScatto { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: #fff; cursor: pointer; outline: 4px solid #fff; outline-offset: 4px; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 2px 10px rgba(0,0,0,.5); transition: transform .08s; -webkit-tap-highlight-color: transparent; }
+    #rmBtnScatto:active { transform: translateY(-50%) scale(0.88); }
+    #rmBtnScatto:disabled { opacity: 1; }
     #modalRMCamera #rmBtnFatto { min-height: 64px; font-size: 1rem; }
     #rmFlash.lampo { animation: rmLampo 0.3s ease-out; }
     @keyframes rmLampo { 0% { opacity: 0.85; } 100% { opacity: 0; } }
@@ -2502,11 +2504,11 @@
       <div style="position:relative;">
         <video id="rmVideo" playsinline muted style="width:100%; max-height:62vh; background:#000; border-radius:8px; display:block;"></video>
         <div id="rmFlash" style="position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; border-radius:8px;"></div>
+        <button id="rmBtnScatto" onclick="rmScatto()" aria-label="Scatta la foto" title="Scatta"></button>
       </div>
       <p id="rmContaScatti" style="margin:8px 0 0; color:var(--text-muted); font-size:.85rem;" aria-live="polite"></p>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-primary" id="rmBtnScatto" onclick="rmScatto()">📸 Scatta</button>
       <button class="btn btn-ghost" id="rmBtnFatto" onclick="rmChiudiFotocamera()">✔ Fatto</button>
     </div>
   </div>
@@ -4062,7 +4064,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.90 • 17 dic 2026';
+const APP_VERSION = '2.10.91 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
