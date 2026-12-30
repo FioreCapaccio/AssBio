@@ -921,14 +921,14 @@
     #modalBarcode .modal-header, #modalBarcode .modal-footer { flex: none; }
     #modalBarcode .modal-footer { justify-content: center; }
     #bcVideo { width: 100%; max-height: 55vh; background: #000; border-radius: 8px; display: block; }
-    #bcMirino { position: absolute; left: 8%; right: 8%; top: 30%; bottom: 30%; border: 2px solid rgba(255,255,255,.9); border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0,0,0,.28); pointer-events: none; }
+    #bcMirino { position: absolute; left: 6%; right: 24%; top: 30%; bottom: 30%; border: 2px solid rgba(255,255,255,.9); border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0,0,0,.28); pointer-events: none; }
     @media (max-height: 500px) { #bcVideo { max-height: 42vh; } #modalBarcode .modal-body { padding: 8px 16px; } }
     #modalRMCamera #rmVideo { max-height: 50vh; }
     #modalRMCamera .modal-footer { gap: 10px; justify-content: center; }
     /* otturatore tondo come sull'iPhone: disco bianco con anello, a destra a metà altezza dell'immagine */
-    #rmBtnScatto { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.88); cursor: pointer; outline: 3px solid rgba(255,255,255,.88); outline-offset: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.3), 0 1px 6px rgba(0,0,0,.45); transition: transform .08s; -webkit-tap-highlight-color: transparent; }
-    #rmBtnScatto:active { transform: translateY(-50%) scale(0.88); }
-    #rmBtnScatto:disabled { opacity: 1; }
+    #rmBtnScatto, #bcBtnScan { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.88); cursor: pointer; outline: 3px solid rgba(255,255,255,.88); outline-offset: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.3), 0 1px 6px rgba(0,0,0,.45); transition: transform .08s; -webkit-tap-highlight-color: transparent; }
+    #rmBtnScatto:active, #bcBtnScan:active { transform: translateY(-50%) scale(0.88); }
+    #rmBtnScatto:disabled, #bcBtnScan:disabled { opacity: 1; }
     #modalRMCamera #rmBtnFatto { min-height: 64px; font-size: 1rem; }
     #rmFlash.lampo { animation: rmLampo 0.3s ease-out; }
     @keyframes rmLampo { 0% { opacity: 0.85; } 100% { opacity: 0; } }
@@ -2541,8 +2541,9 @@
       <div style="position:relative;">
         <video id="bcVideo" playsinline muted></video>
         <div id="bcMirino"></div>
+        <button id="bcBtnScan" onclick="barcodeScatta()" aria-label="Leggi il codice" title="Leggi il codice"></button>
       </div>
-      <p id="bcStato" style="margin:8px 0 0; color:var(--text-muted); font-size:.9rem;" aria-live="polite">Inquadra il codice a barre…</p>
+      <p id="bcStato" style="margin:8px 0 0; color:var(--text-muted); font-size:.9rem;" aria-live="polite">Inquadra il codice e premi il tasto rotondo (si legge anche da solo)</p>
     </div>
     <div class="modal-footer">
       <button class="btn btn-ghost" id="bcBtnFatto" onclick="barcodeChiudi()">✔ Fatto</button>
@@ -4100,7 +4101,7 @@
 
 // ======================== APP VERSION ========================
 // Aggiornare questo numero ad ogni modifica al codice, partendo da 2.0
-const APP_VERSION = '2.10.94 • 17 dic 2026';
+const APP_VERSION = '2.10.95 • 17 dic 2026';
 
 // ======================== GLOBAL ERROR HANDLING ========================
 window.addEventListener('error', function(e) {
@@ -9794,33 +9795,41 @@ function _bcCaricaLib() {
   }));
 }
 
-// cb(testo) riceve il codice letto; con continuo=true la fotocamera resta aperta fino a "Fatto"
+function _bcHints() {
+  const Z = window.ZXing;
+  return new Map([
+    [Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.CODE_93, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.ITF, Z.BarcodeFormat.CODABAR, Z.BarcodeFormat.DATA_MATRIX, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.PDF_417]],
+    [Z.DecodeHintType.TRY_HARDER, true]
+  ]);
+}
+
+// dati della scansione in corso (cb riceve il testo letto; continuo = resta aperta fino a "Fatto")
+let _bcCb = null, _bcContinuo = false, _bcUltimo = '', _bcQuando = 0;
+
+function _bcTrovato(testo, forza) {
+  if (!_bcCb) return;
+  if (!forza && _bcContinuo && testo === _bcUltimo && Date.now() - _bcQuando < 2500) { _bcQuando = Date.now(); return; } // stesso codice ancora in vista
+  _bcUltimo = testo; _bcQuando = Date.now();
+  const cb = _bcCb;
+  if (navigator.vibrate) navigator.vibrate(60);
+  if (!_bcContinuo) barcodeChiudi();
+  else document.getElementById('bcStato').textContent = '✔ Letto: ' + testo;
+  cb(testo);
+}
+
 async function barcodeScansiona(cb, continuo) {
   if (_bcReader) return;
   if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { mostraToast('Fotocamera non disponibile su questo dispositivo.', 'warning'); return; }
   if (window.merckPortal && !await window.merckPortal.permessoFotocamera()) { mostraToast('Accesso alla fotocamera negato: abilitalo in Impostazioni di Sistema > Privacy e sicurezza > Fotocamera.', 'warning'); return; }
   try { await _bcCaricaLib(); } catch (e) { mostraToast(e.message, 'danger'); return; }
-  const Z = window.ZXing, stato = document.getElementById('bcStato');
-  const hints = new Map([
-    [Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.CODE_93, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.ITF, Z.BarcodeFormat.CODABAR, Z.BarcodeFormat.DATA_MATRIX, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.PDF_417]],
-    [Z.DecodeHintType.TRY_HARDER, true]
-  ]);
-  const lettore = new Z.BrowserMultiFormatReader(hints, 200);
+  const lettore = new window.ZXing.BrowserMultiFormatReader(_bcHints(), 200);
   const mio = ++_bcAvvio;
-  let ultimo = '', quando = 0;
-  _bcReader = lettore;
-  stato.textContent = 'Inquadra il codice a barre…';
+  _bcReader = lettore; _bcCb = cb; _bcContinuo = !!continuo; _bcUltimo = ''; _bcQuando = 0;
+  document.getElementById('bcStato').textContent = 'Inquadra il codice e premi il tasto rotondo (si legge anche da solo)';
   openModal('modalBarcode');
   try {
     await lettore.decodeFromConstraints({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }, 'bcVideo', (res) => {
-      if (!res || mio !== _bcAvvio) return;
-      const testo = res.getText();
-      if (continuo && testo === ultimo && Date.now() - quando < 2500) { quando = Date.now(); return; } // stesso codice ancora in vista
-      ultimo = testo; quando = Date.now();
-      if (navigator.vibrate) navigator.vibrate(60);
-      if (!continuo) barcodeChiudi();
-      else stato.textContent = '✔ Letto: ' + testo;
-      cb(testo);
+      if (res && mio === _bcAvvio) _bcTrovato(res.getText());
     });
     if (mio !== _bcAvvio) lettore.reset(); // chiusa mentre la fotocamera partiva
   } catch (e) {
@@ -9829,8 +9838,43 @@ async function barcodeScansiona(cb, continuo) {
   }
 }
 
+// Tasto rotondo: legge il fotogramma attuale a piena risoluzione (BarcodeDetector del sistema se c'è, poi ZXing a più scale)
+let _bcImg = null;
+async function _bcLeggiImmagine(canvas) {
+  if ('BarcodeDetector' in window) {
+    try { const r = await new window.BarcodeDetector().detect(canvas); if (r.length) return r[0].rawValue; } catch (e) {}
+  }
+  _bcImg = _bcImg || new window.ZXing.BrowserMultiFormatReader(_bcHints());
+  for (const w of [0, 1280, 800]) {
+    let src = canvas;
+    if (w) {
+      if (canvas.width <= w) continue;
+      src = document.createElement('canvas');
+      src.width = w; src.height = Math.round(canvas.height * w / canvas.width);
+      src.getContext('2d').drawImage(canvas, 0, 0, src.width, src.height);
+    }
+    try { return (await _bcImg.decodeFromImageUrl(src.toDataURL('image/jpeg', 0.95))).getText(); } catch (e) {}
+  }
+  return '';
+}
+
+async function barcodeScatta() {
+  const v = document.getElementById('bcVideo'), btn = document.getElementById('bcBtnScan'), stato = document.getElementById('bcStato');
+  if (!_bcReader || !v.videoWidth) { stato.textContent = 'La fotocamera non è ancora pronta.'; return; }
+  btn.disabled = true;
+  stato.textContent = 'Lettura…';
+  try {
+    const c = document.createElement('canvas');
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    const testo = await _bcLeggiImmagine(c);
+    if (testo) _bcTrovato(testo, true);
+    else stato.textContent = 'Nessun codice riconosciuto: avvicinati, tieni fermo il telefono e riprova.';
+  } finally { btn.disabled = false; }
+}
+
 function barcodeChiudi() {
-  _bcAvvio++;
+  _bcAvvio++; _bcCb = null;
   if (_bcReader) { try { _bcReader.reset(); } catch (e) {} _bcReader = null; }
   const v = document.getElementById('bcVideo');
   if (v && v.srcObject) { v.srcObject.getTracks().forEach(t => t.stop()); v.srcObject = null; }
